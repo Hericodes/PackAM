@@ -5,6 +5,7 @@ import { PackAMLogo } from "../brand/PackAMLogo";
 import { Icon } from "../ui/Icon";
 import { navItemsFor, type NavRole } from "./nav-items";
 import { StudentCartButton } from "./StudentCartButton";
+import { CashbackBalance } from "./CashbackBalance";
 import { InstallAppButton } from "../pwa/InstallAppButton";
 import { StudentMobileMenu } from "./StudentMobileMenu";
 import { StudentNavLinks } from "./StudentNavLinks";
@@ -61,6 +62,7 @@ export async function StudentNavbar() {
             <Icon name="search" />
           </Link>
           <InstallAppButton />
+          {role === "STUDENT" && user?.id && <CashbackBalance userId={user.id} />}
           {user && <NotificationBell />}
           {(role === "STUDENT" || role === "ADMIN") && <StudentCartButton />}
           {!user && (

@@ -6,6 +6,7 @@ import { InstallAppButton } from "../pwa/InstallAppButton";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { navItemsFor, type NavRole } from "./nav-items";
 import { menuUserFor } from "./StudentNavbar";
+import { CashbackBalance } from "./CashbackBalance";
 import { StudentMobileMenu } from "./StudentMobileMenu";
 import { StudentProfileMenu } from "./StudentProfileMenu";
 import { OrderingHoursNotice } from "../ordering/OrderingHoursNotice";
@@ -42,6 +43,7 @@ export async function GatewayHeader() {
         {menuUser ? (
           <div className="flex shrink-0 items-center gap-1.5">
             <InstallAppButton labelOnPhones />
+            {role === "STUDENT" && user?.id && <CashbackBalance userId={user.id} />}
             <NotificationBell />
             <StudentProfileMenu
               displayName={menuUser.displayName}
