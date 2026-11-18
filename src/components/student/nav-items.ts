@@ -21,6 +21,8 @@ export function navItemsFor(role: NavRole): { primary: NavItem[]; secondary: Nav
   const saved: NavItem = { href: "/saved", label: "Saved", icon: "heart" };
   const support: NavItem = { href: "/support", label: "Help & support", icon: "help" };
   const settings: NavItem = { href: "/settings", label: "Settings", icon: "settings" };
+  // Memes from the PackAM team: open to everyone.
+  const wahala: NavItem = { href: "/wahala", label: "Wahala Corner 😂", icon: "message" };
 
   switch (role) {
     case "STUDENT":
@@ -29,6 +31,7 @@ export function navItemsFor(role: NavRole): { primary: NavItem[]; secondary: Nav
         secondary: [
           { href: "/account", label: "Account", icon: "user" },
           { href: "/product-requests", label: "My requests", icon: "requests" },
+          wahala,
           settings,
           support,
         ],
@@ -38,7 +41,7 @@ export function navItemsFor(role: NavRole): { primary: NavItem[]; secondary: Nav
     case "ADMIN":
       return { primary: [shop, printing, { href: "/admin", label: "Operations", icon: "dashboard" }], secondary: [settings] };
     default:
-      return { primary: [shop, printing, saved], secondary: [] };
+      return { primary: [shop, printing, saved], secondary: [wahala] };
   }
 }
 

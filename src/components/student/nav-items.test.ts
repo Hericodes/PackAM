@@ -15,7 +15,8 @@ test("every signed-in role reaches Settings from its menu; visitors who aren't s
 });
 
 test("students keep their account pages, with Settings before help", () => {
-  assert.deepEqual(navItemsFor("STUDENT").secondary.map((item) => item.href), ["/account", "/product-requests", "/settings", "/support"]);
+  assert.deepEqual(navItemsFor("STUDENT").secondary.map((item) => item.href), ["/account", "/product-requests", "/wahala", "/settings", "/support"]);
+  assert.deepEqual(navItemsFor(null).secondary.map((item) => item.href), ["/wahala"], "visitors can find Wahala Corner too");
   assert.deepEqual(navItemsFor("RUNNER").secondary.map((item) => item.href), ["/settings", "/support"]);
   assert.deepEqual(navItemsFor("ADMIN").secondary.map((item) => item.href), ["/settings"]);
 });

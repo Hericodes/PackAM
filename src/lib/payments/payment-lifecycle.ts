@@ -28,6 +28,7 @@ import { describeDetails, parseLineDetails, type LineDetails } from "../food/pla
 import { describeOptions, parseVariantDetails, type VariantDetails } from "../products/variants";
 import { CartNotPayableError, CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PaymentFinalizationMismatchError, PriceChangedError } from "./payment-errors";
 import { assertOrderingOpen } from "../ordering-hours";
+import { assertOrdersAccepted } from "../site-status/site-status";
 import { assertDeliverableLocation } from "../service-area";
 import { PROMO_MESSAGES, PromoCodeRejectedError, normalizePromoCode, promoFromSnapshot, snapshotHasPromo, snapshotPromoCode, type SnapshotPromo } from "../promo/promo-rules";
 import { recordPromoRedemption, resolveCheckoutPromo } from "../promo/promo-store";
@@ -192,6 +193,8 @@ export async function createPaymentAttempt(
       // Outside ordering hours (8am–5pm campus time) no new attempt is created. Resuming one started in time
       // (above) still works, so a student who opened the payment page at 4:59pm can finish paying.
       assertOrderingOpen();
+      // Admin → Site status: orders paused or maintenance. Resuming an attempt (above) still works.
+      await assertOrdersAccepted(tx);
 
       const student = await tx.user.findFirst({
         where: { id: payerId, role: "STUDENT", status: "ACTIVE" },

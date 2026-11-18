@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireRole } from "../../lib/auth-guard";
+import { readSiteStatus } from "../../lib/site-status/site-status";
 import { OrderStatus, PaymentStatus, PrintJobStatus, ProductRequestStatus, RefundStatus } from "@prisma/client";
 import { db } from "../../lib/db";
 import { getRunnerAcceptanceTimeoutMinutes } from "../../lib/orders/price-policy";
@@ -26,6 +27,7 @@ export default async function AdminHomePage({ searchParams }: { searchParams: Pr
   await requireRole("ADMIN");
   // A normal admin who opened one of the super admin's pages (Finance, Analytics, Audit log, Admins) lands here.
   const restricted = (await searchParams).restricted === "1";
+  const site = await readSiteStatus(db, { fresh: true });
   const now = new Date(); const localDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(now); const today = new Date(`${localDay}T00:00:00.000+01:00`); const runnerCutoff = new Date(now.getTime() - getRunnerAcceptanceTimeoutMinutes() * 60_000);
   const [
     todayOrders, findingRunner, assigned, sourcing, outForDelivery, completed, failed, refunds, requests, staleRequests, paymentIssues, openIncidents, waitingPrices, abandoned,
@@ -69,6 +71,7 @@ export default async function AdminHomePage({ searchParams }: { searchParams: Pr
   return <main className="min-h-screen"><div className="packam-container py-8">
     <p className="text-xs font-black uppercase tracking-widest text-black/40">Operations · Today</p>
     {restricted && <p role="status" className="mt-4 rounded-2xl bg-[#fff3d6] px-4 py-3 text-sm font-semibold text-[#6b4700]">That page is only for the super admin. Ask them if you need something from it.</p>}
+    {site.mode !== "OPEN" && <Link href="/admin/site-status" className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[#ffe9e7] px-4 py-3 text-sm font-bold text-[#a8241d] ring-1 ring-[#c92d24]/20"><span>{site.mode === "MAINTENANCE" ? "🛠️ PackAM is under maintenance: students can’t use it." : "⛔ Orders are paused: nobody can pay."}</span><span className="shrink-0 underline">Change</span></Link>}
     <h1 className="mt-2 text-3xl font-black">What needs attention?</h1>
     <p className="mt-1 text-sm text-black/55">{urgent ? `${urgent} ${urgent === 1 ? "area needs" : "areas need"} action.` : "Nothing urgent right now. Campus dey calm 🫡"}</p>
 

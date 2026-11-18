@@ -11,6 +11,7 @@ import { StudentMobileMenu } from "./StudentMobileMenu";
 import { StudentNavLinks } from "./StudentNavLinks";
 import { StudentProfileMenu } from "./StudentProfileMenu";
 import { OrderingHoursNotice } from "../ordering/OrderingHoursNotice";
+import { SiteStatusBanner } from "../site/SiteStatusBanner";
 import { orderingClock } from "../../lib/ordering-hours";
 
 const ROLE_LABELS = { STUDENT: "Student account", RUNNER: "Runner account", ADMIN: "Operations" } as const;
@@ -79,6 +80,7 @@ export async function StudentNavbar() {
         </div>
       </div>
     </header>
+    <SiteStatusBanner />
     {showOrderingHours && <OrderingHoursNotice clock={orderingClock()} />}
     </>
   );

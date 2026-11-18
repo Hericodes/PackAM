@@ -1590,3 +1590,45 @@ model CashbackEntry {
   @@index([userId, createdAt])
   @@index([paymentId])
 }
+
+// ============================================================
+// SITE STATUS (emergency controls)
+// ============================================================
+
+enum SiteMode {
+  OPEN
+  ORDERS_PAUSED
+  MAINTENANCE
+}
+
+/// What students see, set from Admin → Site status (one row, id "default"). OPEN: normal, with an optional banner.
+/// ORDERS_PAUSED: browsing works, no payment can start. MAINTENANCE: a full-screen notice; staff can still sign in.
+model SiteStatus {
+  id          String   @id @default("default")
+  mode        SiteMode @default(OPEN)
+  /// Shown to students in the banner or the maintenance screen. Null: a default sentence.
+  message     String?
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+// ============================================================
+// WAHALA CORNER (memes)
+// ============================================================
+
+/// A meme card admins post on Wahala Corner: the teaser shows first, the punchline when tapped.
+model Meme {
+  id          String   @id @default(cuid())
+  teaser      String
+  punchline   String
+  imageUrl    String?
+  /// An optional button under the punchline, to a PackAM page (e.g. "Order food" → /food).
+  ctaLabel    String?
+  ctaHref     String?
+  published   Boolean  @default(true)
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published, createdAt])
+}

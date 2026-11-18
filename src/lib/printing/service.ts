@@ -15,6 +15,7 @@ import {
 import type { PrintUploadIdentity } from "./document-validation";
 import { transitionPrintJobInTransaction } from "./status";
 import { assertOrderingOpen } from "../ordering-hours";
+import { assertOrdersAccepted } from "../site-status/site-status";
 import { assertDeliverableLocation } from "../service-area";
 import {
   assertPrintJobMatchesCheckoutSnapshot,
@@ -327,6 +328,8 @@ export async function preparePrintJobForPayment(
   if (!deliveryLocationId) throw new Error("Choose a saved delivery location.");
   // Printing follows the same 8am–5pm ordering hours; uploading, settings and quotes stay open all day.
   assertOrderingOpen();
+  // Admin → Site status: orders paused or maintenance.
+  await assertOrdersAccepted(db);
   return db.$transaction(async (tx) => {
     const [user, job, location, outstandingPayment] = await Promise.all([
       tx.user.findFirst({ where: { id: userId, role: "STUDENT", status: "ACTIVE" }, select: { id: true } }),
@@ -535,6 +538,7 @@ export async function createPrintPaymentAttempt(
       }
       // A new attempt only: within ordering hours, to a location on OOU main campus. Resuming one (above) still works.
       assertOrderingOpen();
+      await assertOrdersAccepted(tx);
       assertDeliverableLocation(location);
       if (JSON.stringify(job.checkoutSnapshot) !== JSON.stringify(snapshot)) {
         const refreshed = await tx.printJob.updateMany({

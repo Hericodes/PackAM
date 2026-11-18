@@ -172,6 +172,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
           <OpenShops shops={food.shops} />
 
+          {/* Wahala Corner: memes from the PackAM team, to laugh and share. */}
+          <Link href="/wahala" className="group mt-7 flex items-center gap-4 rounded-[22px] bg-gradient-to-r from-[#7b2ff7] to-[#f107a3] p-4 text-white shadow-[0_18px_40px_-26px_rgba(123,47,247,0.9)] transition hover:-translate-y-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-black sm:mt-9 sm:p-5">
+            <span aria-hidden="true" className="text-4xl">😂</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-black leading-tight">Wahala Corner</span>
+              <span className="mt-0.5 block text-sm text-white/80">Campus wahala, small laugh, then chop. Tap in.</span>
+            </span>
+            <Icon name="arrowUpRight" className="h-5 w-5 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+          </Link>
+
           <section aria-labelledby="home-how" className="mt-9 sm:mt-12">
             <h2 id="home-how" className="text-center text-xs font-black uppercase tracking-[0.14em] text-black/45">How PackAM works</h2>
             <ol className="mt-4 grid gap-3 sm:grid-cols-3">

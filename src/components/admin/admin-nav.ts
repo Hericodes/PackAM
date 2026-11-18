@@ -12,6 +12,8 @@ export type AdminNavGroup = { label: string | null; items: AdminNavItem[] };
 export const ADMIN_NAV: AdminNavGroup[] = [
   { label: null, items: [
     { href: "/admin", label: "Overview", icon: "dashboard" },
+    // Emergency controls: pause orders or maintenance, from any phone.
+    { href: "/admin/site-status", label: "Site status", icon: "alert" },
     { href: "/admin/analytics", label: "Analytics", icon: "chart" },
   ] },
   { label: "Operations", items: [
@@ -36,6 +38,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { href: "/admin/promo-codes", label: "Promo codes", icon: "receipt" },
     { href: "/admin/cashback", label: "Cashback", icon: "heart" },
     { href: "/admin/emails", label: "Emails", icon: "mail" },
+    { href: "/admin/memes", label: "Wahala Corner", icon: "message" },
     { href: "/admin/support", label: "Support", icon: "message" },
     { href: "/admin/finance", label: "Finance", icon: "wallet" },
     { href: "/admin/audit", label: "Audit log", icon: "history" },

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "../../../../lib/db";
@@ -9,8 +10,23 @@ import { priceRange, type ShopOption, type ShopVariant } from "../../../../lib/p
 import { studentCatalogueProductWhere } from "../../../../lib/products/catalogue";
 import { readDeliveryTierQuotes } from "../../../../lib/delivery-tier-store";
 import { deliveryPriceSummary } from "../../../../lib/delivery-tiers";
+import { ShareButton } from "../../../../components/share/ShareButton";
+import { productImageDeliveryUrl } from "../../../../lib/cloudinary-url";
 
 type ProductPageProps = { params: Promise<{ id: string }> };
+
+/** What WhatsApp and social apps show when a product link is shared: its name, price and photo. */
+export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const product = await db.product.findFirst({ where: { id, ...studentCatalogueProductWhere }, select: { name: true, customerPrice: true, imageUrl: true, description: true } }).catch(() => null);
+  if (!product) return { title: "Product" };
+  const description = `₦${product.customerPrice.toLocaleString("en-NG")} on PackAM, delivered to you on OOU campus.${product.description ? ` ${product.description.slice(0, 120)}` : ""}`;
+  return {
+    title: product.name,
+    description,
+    openGraph: { title: `${product.name} · PackAM`, description, ...(product.imageUrl ? { images: [{ url: productImageDeliveryUrl(product.imageUrl) }] } : {}) },
+  };
+}
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { id } = await params;
@@ -67,7 +83,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
           <div className="lg:pt-2">
             <p className="pk-eyebrow">{subcategory ? `${product.category.name} · ${subcategory.name}` : product.category.name}</p>
-            <h1 className="pk-page-title mt-2">{product.name}</h1>
+            <div className="mt-2 flex items-start justify-between gap-3">
+              <h1 className="pk-page-title">{product.name}</h1>
+              <ShareButton path={`/products/${product.id}`} title={product.name} text={`Check this out on PackAM: ${product.name}, ₦${product.customerPrice.toLocaleString("en-NG")}, delivered on campus 🛵`} className="shrink-0" />
+            </div>
             {product.labels.length > 0 && (
               <ul aria-label="Labels" className="mt-2 flex flex-wrap gap-1.5">
                 {product.labels.map(({ label }) => (

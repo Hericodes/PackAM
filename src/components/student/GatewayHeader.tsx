@@ -10,6 +10,7 @@ import { CashbackBalance } from "./CashbackBalance";
 import { StudentMobileMenu } from "./StudentMobileMenu";
 import { StudentProfileMenu } from "./StudentProfileMenu";
 import { OrderingHoursNotice } from "../ordering/OrderingHoursNotice";
+import { SiteStatusBanner } from "../site/SiteStatusBanner";
 import { orderingClock } from "../../lib/ordering-hours";
 
 /** Services are chosen from the gateway cards themselves, so the header leaves them out. */
@@ -67,6 +68,7 @@ export async function GatewayHeader() {
         )}
       </div>
     </header>
+    <SiteStatusBanner />
     {showOrderingHours && <OrderingHoursNotice clock={orderingClock()} />}
     </>
   );
