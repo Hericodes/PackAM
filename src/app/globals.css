@@ -11,8 +11,8 @@
      PACKAM BRAND COLORS
      ======================================== */
 
-  --packam-yellow: #feb80a;
-  --packam-yellow-dark: #e5a500;
+  --packam-yellow: #ffb900;
+  --packam-yellow-dark: #e5a600;
   --packam-yellow-light: #fff4c7;
 
   --packam-red: #f04438;
@@ -22,11 +22,16 @@
   --packam-black: #080808;
   --packam-black-soft: #171717;
 
+  /* Dark brown: promotional banners and strong surfaces (white text on it passes WCAG AAA). */
+  --packam-brown: #241600;
+  --packam-brown-soft: #3a2504;
+
   /* ========================================
      PACKAM NEUTRALS
      ======================================== */
 
-  --packam-cream: #fffdf7;
+  /* Warm cream: the page background. Cards and inputs stay white on top of it. */
+  --packam-cream: #fffbf1;
   --packam-white: #ffffff;
 
   --packam-grey-50: #fafafa;
@@ -68,11 +73,8 @@
      ======================================== */
 
   /* Customer pages: warm amber bloom top-right, pale butter wash bottom-left. */
-  --pk-bg-gradient:
-    radial-gradient(70rem 42rem at 105% -10%, rgba(254, 184, 10, 0.2) 0%, rgba(254, 184, 10, 0) 60%),
-    radial-gradient(55rem 40rem at -15% 45%, rgba(255, 214, 102, 0.16) 0%, rgba(255, 214, 102, 0) 60%),
-    radial-gradient(70rem 40rem at 60% 115%, rgba(255, 233, 168, 0.4) 0%, rgba(255, 233, 168, 0) 60%),
-    linear-gradient(180deg, #fff8e3 0%, #fffdf7 42%, #fffaf0 100%);
+  /* Customer pages: one flat warm cream, so products and photos carry the colour. */
+  --pk-bg-gradient: var(--packam-cream);
 
   /* Admin and runner dashboards: same palette, calmer for dense data. */
   --pk-bg-gradient-ops:
@@ -111,6 +113,8 @@
 
   --color-packam-black: var(--packam-black);
   --color-packam-black-soft: var(--packam-black-soft);
+  --color-packam-brown: var(--packam-brown);
+  --color-packam-brown-soft: var(--packam-brown-soft);
 
   --color-packam-cream: var(--packam-cream);
   --color-packam-white: var(--packam-white);
@@ -528,6 +532,38 @@ select:-webkit-autofill {
   @media (min-width: 640px) { .pk-product-grid { gap: 1rem; } }
   @media (min-width: 768px) { .pk-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (min-width: 1024px) { .pk-product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; } }
+  @media (min-width: 1280px) { .pk-product-grid-wide { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+  /*
+   * Homepage product sections: as many cards as fill whole rows at each width (6 on phones and tablets,
+   * 8 on laptops, 10 on wide screens), so no row is left half empty.
+   */
+  .pk-home-grid > :nth-child(n + 7) { display: none; }
+  @media (min-width: 1024px) { .pk-home-grid > :nth-child(-n + 8) { display: block; } }
+  @media (min-width: 1280px) { .pk-home-grid > :nth-child(-n + 10) { display: block; } }
+
+  /* A row that scrolls sideways on phones and becomes a grid from tablets up. */
+  .pk-rail {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(9.5rem, 42%);
+    gap: 0.625rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    scroll-padding-inline: 1rem;
+  }
+  .pk-rail::-webkit-scrollbar { display: none; }
+  .pk-rail > * { scroll-snap-align: start; }
+  @media (min-width: 768px) {
+    .pk-rail { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; overflow: visible; margin-inline: 0; padding-inline: 0; }
+    .pk-rail > :nth-child(n + 7) { display: none; }
+  }
+  @media (min-width: 1024px) { .pk-rail { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; } .pk-rail > :nth-child(-n + 8) { display: block; } }
+  @media (min-width: 1280px) { .pk-rail { grid-template-columns: repeat(5, minmax(0, 1fr)); } .pk-rail > :nth-child(-n + 10) { display: block; } }
 
   .pk-card {
     background: var(--packam-white);
@@ -711,5 +747,19 @@ select:-webkit-autofill {
     .pk-stack-table tr { padding: 0.75rem 1rem; }
     .pk-stack-table td { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 0.25rem 0 !important; text-align: right; }
     .pk-stack-table td::before { content: attr(data-label); flex-shrink: 0; text-align: left; font-size: 0.6875rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(8, 8, 8, 0.5); }
+  }
+}
+
+/* ========================================
+   PHONE BOTTOM NAVIGATION
+   While the bar is on screen (phones, students and visitors), the page gets room for it and floating buttons
+   (checkout, install) sit above it instead of under it.
+   ======================================== */
+@media (max-width: 767.98px) {
+  body:has(.pk-bottom-nav) {
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.pk-bottom-nav) .pk-above-nav {
+    translate: 0 -3.75rem;
   }
 }

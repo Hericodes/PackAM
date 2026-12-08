@@ -153,7 +153,7 @@ export function ShakeCheckout({ href = "/checkout" }: { href?: string }) {
   return (
     <aside
       aria-live="polite"
-      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 max-w-[calc(100vw-2rem)] rounded-2xl border border-black/10 bg-[#fffdf7] p-4 shadow-lg sm:right-7"
+      className="pk-above-nav fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 max-w-[calc(100vw-2rem)] rounded-2xl border border-black/10 bg-[#fffdf7] p-4 shadow-lg sm:right-7"
     >
       {showInformation ? (
         <>

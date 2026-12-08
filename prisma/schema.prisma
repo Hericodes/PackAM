@@ -1617,6 +1617,8 @@ model SiteStatus {
 // ============================================================
 
 /// A meme card admins post on Wahala Corner: the teaser shows first, the punchline when tapped.
+/// Wahala Corner (memes) was removed from PackAM on 2026-12-08: no page, admin screen or API reads this any more.
+/// The table and its rows are kept on purpose (dropping them needs a migration and deletes data).
 model Meme {
   id          String   @id @default(cuid())
   teaser      String

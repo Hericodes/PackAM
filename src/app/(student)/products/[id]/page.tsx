@@ -12,6 +12,34 @@ import { readDeliveryTierQuotes } from "../../../../lib/delivery-tier-store";
 import { deliveryPriceSummary } from "../../../../lib/delivery-tiers";
 import { ShareButton } from "../../../../components/share/ShareButton";
 import { productImageDeliveryUrl } from "../../../../lib/cloudinary-url";
+import { productCardSelect, toProductCard } from "../../../../lib/products/card";
+import { ProductCard } from "../../../../components/student/ProductCard";
+import { SectionHeader } from "../../../../components/home/SectionHeader";
+import { marketplaceHref } from "../../../../lib/products/marketplace";
+
+/**
+ * More from the same category, closest first (same subcategory), then newest. Only buyable products; never the one
+ * on screen. A failure only hides the section.
+ */
+async function relatedProducts(product: { id: string; category: { slug: string }; subcategory: { slug: string; isActive: boolean } | null }) {
+  try {
+    const rows = await db.product.findMany({
+      where: { ...studentCatalogueProductWhere, id: { not: product.id }, category: { ...studentCatalogueProductWhere.category, slug: product.category.slug } },
+      select: { ...productCardSelect, subcategory: { select: { slug: true } } },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      take: 30,
+    });
+    const sameSub = product.subcategory?.isActive ? product.subcategory.slug : null;
+    return rows
+      .map((row, index) => ({ row, index, close: sameSub !== null && row.subcategory?.slug === sameSub ? 0 : 1 }))
+      .sort((a, b) => a.close - b.close || a.index - b.index)
+      .map(({ row }) => toProductCard(row))
+      .filter((card) => !card.outOfStock)
+      .slice(0, 10);
+  } catch {
+    return [];
+  }
+}
 
 type ProductPageProps = { params: Promise<{ id: string }> };
 
@@ -48,6 +76,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     },
   }), readDeliveryTierQuotes(db)]);
   if (!product) notFound();
+  const related = await relatedProducts(product);
   // The cheapest delivery speed on sale right now, and how many there are (the student picks one at checkout).
   const delivery = deliveryPriceSummary(tierQuotes.quotes);
 
@@ -64,7 +93,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
       <div className="packam-container pt-5 sm:pt-8">
         <nav aria-label="Breadcrumb">
           <ol className="flex flex-wrap items-center gap-1 text-sm text-black/65">
-            <li><Link href="/search" className="font-semibold hover:text-black hover:underline">Shop</Link></li>
+            <li><Link href="/search" className="font-semibold hover:text-black hover:underline">Explore</Link></li>
             <li aria-hidden="true">/</li>
             <li><Link href={`/search?category=${product.category.slug}`} className="font-semibold hover:text-black hover:underline">{product.category.name}</Link></li>
             {subcategory && <>
@@ -135,6 +164,19 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </p>
           </div>
         </div>
+
+        {related.length > 0 && (
+          <section aria-labelledby="related-products" className="mt-10 sm:mt-14">
+            <SectionHeader id="related-products" title={`More in ${product.category.name}`} href={marketplaceHref("", product.category.slug)} />
+            <ul className="pk-rail">
+              {related.map((item) => (
+                <li key={item.id}>
+                  <ProductCard id={item.id} name={item.name} price={item.customerPrice} image={item.imageUrl} category={item.category.name} labels={item.labels} hasOptions={item.hasOptions} priceVaries={item.priceVaries} outOfStock={item.outOfStock} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </main>
   );

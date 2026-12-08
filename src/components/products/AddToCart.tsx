@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCartExperience } from "../cart/CartExperience";
@@ -8,6 +9,8 @@ import { CartConflictDialog } from "../cart/CartConflictDialog";
 
 type AddToCartProps = {
   productId: string;
+  /** For the compact button's label ("Add Bottled Water to cart"). */
+  productName?: string;
   compact?: boolean;
   /** The chosen variant of a product with options. */
   variantId?: string | null;
@@ -17,7 +20,7 @@ type AddToCartProps = {
   maxQuantity?: number | null;
 };
 
-export function AddToCart({ productId, compact = false, variantId = null, blockedReason = null, maxQuantity = null }: AddToCartProps) {
+export function AddToCart({ productId, productName, compact = false, variantId = null, blockedReason = null, maxQuantity = null }: AddToCartProps) {
   const limit = Math.max(1, Math.min(99, maxQuantity ?? 99));
   const router = useRouter();
   const { adjust, setSummary } = useCartExperience();
@@ -64,29 +67,27 @@ export function AddToCart({ productId, compact = false, variantId = null, blocke
   }
 
   if (compact) {
-    // Phones: a 40px round button beside the price (label for screen readers only). From sm up: the full-width labelled button.
-    return <div className="flex flex-col items-end sm:block">
+    // A 40px round "+" on phones; from sm up it also says "Add". Yellow: the one action on every card.
+    const label = loading ? "Adding…" : added ? "Added" : "Add";
+    return <div className="flex flex-col items-end">
       <button
         type="button"
         onClick={() => void handleAddToCart()}
         disabled={loading}
         aria-busy={loading}
-        className={`group/cart flex h-10 w-10 shrink-0 items-center justify-center whitespace-nowrap rounded-full text-[0.8125rem] font-black sm:h-auto sm:min-h-11 sm:w-full sm:gap-2 sm:px-3 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-wait disabled:opacity-70 ${
-          added ? "bg-[#feb80a] text-black hover:bg-[#e5a500]" : "bg-black text-white hover:bg-[#262626]"
+        aria-label={productName ? `${added ? "Add another" : "Add"} ${productName} to cart` : added ? "Add another to cart" : "Add to cart"}
+        className={`flex h-10 min-w-10 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-full text-[0.8125rem] font-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-wait disabled:opacity-70 sm:px-3.5 ${
+          added ? "bg-packam-brown text-white hover:bg-packam-brown-soft" : "bg-packam-yellow text-packam-brown hover:bg-packam-yellow-dark"
         }`}
       >
         {loading ? (
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
-        ) : added ? (
-          <Icon name="check" className="h-5 w-5 sm:h-4 sm:w-4" strokeWidth={2.6} />
         ) : (
-          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#feb80a] text-black transition-transform group-hover/cart:scale-110 sm:h-5 sm:w-5">
-            <Icon name="plus" className="h-4 w-4 sm:h-3.5 sm:w-3.5" strokeWidth={3} />
-          </span>
+          <Icon name={added ? "check" : "plus"} className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.8} />
         )}
-        <span className="sr-only sm:not-sr-only">{loading ? "Adding…" : added ? "Add another" : "Add to cart"}</span>
+        <span className="hidden sm:inline" aria-hidden="true">{label}</span>
       </button>
-      {error && <p role="alert" className="mt-2 max-w-36 text-right text-xs font-semibold leading-4 text-red-700 sm:max-w-none sm:text-left">{error}</p>}
+      {error && <p role="alert" className="mt-1.5 max-w-40 text-right text-[0.6875rem] font-semibold leading-4 text-red-700">{error}</p>}
       <span role="status" className="sr-only">{added ? "Added to cart" : ""}</span>
       {conflict && <CartConflictDialog message={conflict} busy={loading} onClear={() => void handleAddToCart(true)} onClose={() => setConflict(null)} />}
     </div>;
@@ -99,11 +100,16 @@ export function AddToCart({ productId, compact = false, variantId = null, blocke
         <span className="w-8 text-center text-sm font-black">{quantity}</span>
         <button type="button" onClick={() => setQuantity((value) => Math.min(limit, value + 1))} disabled={loading || quantity >= limit || Boolean(blockedReason)} aria-label="Increase quantity" className="h-12 w-12 rounded-r-full text-lg font-black transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-black disabled:opacity-30 md:w-12">+</button>
       </div>
-      <button type="button" onClick={() => void handleAddToCart()} disabled={loading || Boolean(blockedReason)} className="min-h-12 min-w-0 flex-1 rounded-full bg-black px-4 text-sm font-black text-white transition hover:bg-black/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50 md:px-6">
+      <button type="button" onClick={() => void handleAddToCart()} disabled={loading || Boolean(blockedReason)} className="min-h-12 min-w-0 flex-1 rounded-full bg-packam-yellow px-4 text-sm font-black text-packam-brown transition hover:bg-packam-yellow-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50 md:px-6">
         {loading ? "Adding…" : blockedReason ?? "Add to cart"}
       </button>
     </div>
-    {added && <p role="status" className="mt-3 text-sm font-bold text-green-800">Added to cart ✓ E don enter. Check out whenever you’re ready.</p>}
+    {added && (
+      <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#e9f8ee] px-3 py-2 text-sm font-bold text-[#0f5f2c]">
+        <span>Added to cart ✓ E don enter.</span>
+        <Link href="/cart" className="inline-flex min-h-9 items-center rounded-full bg-white px-3 text-sm font-black text-black ring-1 ring-black/10 hover:ring-black/25">View cart</Link>
+      </p>
+    )}
     {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>}
     {conflict && <CartConflictDialog message={conflict} busy={loading} onClear={() => void handleAddToCart(true)} onClose={() => setConflict(null)} />}
   </div>;

@@ -3,7 +3,7 @@ import { auth } from "../../auth";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { PackAMLogo } from "../brand/PackAMLogo";
 import { Icon } from "../ui/Icon";
-import { navItemsFor, type NavRole } from "./nav-items";
+import { bottomNavItemsFor, navItemsFor, type NavRole } from "./nav-items";
 import { StudentCartButton } from "./StudentCartButton";
 import { CashbackBalance } from "./CashbackBalance";
 import { InstallAppButton } from "../pwa/InstallAppButton";
@@ -13,6 +13,9 @@ import { StudentProfileMenu } from "./StudentProfileMenu";
 import { OrderingHoursNotice } from "../ordering/OrderingHoursNotice";
 import { SiteStatusBanner } from "../site/SiteStatusBanner";
 import { orderingClock } from "../../lib/ordering-hours";
+import { BottomNav } from "./BottomNav";
+import { DeliveryArea } from "./DeliveryArea";
+import { HeaderSearch } from "./HeaderSearch";
 
 const ROLE_LABELS = { STUDENT: "Student account", RUNNER: "Runner account", ADMIN: "Operations" } as const;
 
@@ -25,54 +28,54 @@ export function menuUserFor(user: SessionUser) {
   return { displayName, initial: displayName.charAt(0).toUpperCase(), roleLabel: user.role ? ROLE_LABELS[user.role] : "Signed in" };
 }
 
+/**
+ * The one marketplace header, on the homepage and every shopping page: logo, where PackAM delivers, the main
+ * destinations (tablets and up), notifications, the cart with its live count, and the account menus. Under it, the
+ * site-status and ordering-hours notices; on phones, the fixed bottom bar.
+ */
 export async function StudentNavbar() {
   const session = await auth();
   const user = session?.user;
   const role: NavRole = user?.role ?? null;
   const { primary, secondary } = navItemsFor(role);
+  const bottomItems = bottomNavItemsFor(role);
   const menuUser = menuUserFor(user);
   // Students and visitors see when ordering is closed; runners and operations don’t need it.
   const showOrderingHours = role === null || role === "STUDENT";
+  // Visitors see the cart too: it leads to sign-in and back.
+  const showCart = role === null || role === "STUDENT" || role === "ADMIN";
 
   return (
     <>
-    <header className="sticky top-0 z-50 border-b border-black/[0.06] bg-[#fffdf7]/85 shadow-[0_1px_0_rgba(255,255,255,0.6)_inset,0_6px_24px_-18px_rgba(135,90,0,0.35)] backdrop-blur-md">
-      <div className="packam-container flex h-14 items-center justify-between gap-2 sm:h-16 sm:gap-4 md:h-[72px]">
+    <header className="sticky top-0 z-50 border-b border-black/[0.07] bg-[#fffbf1]/90 backdrop-blur-md">
+      <div className="packam-container flex h-14 items-center gap-2 sm:h-16 lg:gap-3 xl:h-[72px]">
         <Link
           href="/"
           aria-label="PackAM home"
-          className="shrink-0 rounded-lg transition-transform hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
+          className="shrink-0 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black"
         >
-          <PackAMLogo width={76} priority className="max-sm:w-[68px] md:w-[84px]" />
+          <PackAMLogo width={76} priority className="max-sm:w-[68px] xl:w-[84px]" />
         </Link>
+
+        <div className="hidden min-w-0 lg:block">
+          <DeliveryArea variant="header" />
+        </div>
 
         <StudentNavLinks items={primary} />
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-          <form action="/search" role="search" className="relative hidden xl:block">
-            <label htmlFor="nav-search" className="sr-only">Search PackAM</label>
-            <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-black/45" />
-            <input id="nav-search" name="q" type="search" placeholder="Search PackAM" className="h-11 w-52 rounded-full border border-black/10 bg-white/80 pl-10 pr-4 text-sm outline-none transition placeholder:text-black/50 focus:w-64 focus:border-black focus:bg-white focus:shadow-[0_0_0_3px_rgba(254,184,10,0.45)]" />
-          </form>
-          <Link
-            href="/search"
-            data-tip="Search"
-            aria-label="Search"
-            className="pk-tip inline-flex h-11 w-11 items-center justify-center rounded-full text-black/75 transition hover:bg-[#fff4c7] hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black xl:hidden"
-          >
-            <Icon name="search" />
-          </Link>
-          <InstallAppButton />
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <HeaderSearch />
+          <span className="hidden sm:flex"><InstallAppButton /></span>
           {role === "STUDENT" && user?.id && <CashbackBalance userId={user.id} />}
           {user && <NotificationBell />}
-          {(role === "STUDENT" || role === "ADMIN") && <StudentCartButton />}
+          {showCart && <StudentCartButton />}
           {!user && (
             <div className="hidden items-center gap-1.5 md:flex">
               <Link href="/login" className="inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 text-sm font-bold transition hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">
                 <Icon name="user" className="h-[18px] w-[18px]" />
                 Log in
               </Link>
-              <Link href="/register" className="inline-flex min-h-11 items-center rounded-full bg-[#feb80a] px-4 text-sm font-black text-black shadow-[0_4px_14px_-6px_rgba(229,165,0,0.8)] transition hover:bg-[#e5a500] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">Sign up</Link>
+              <Link href="/register" className="inline-flex min-h-11 items-center rounded-full bg-packam-yellow px-4 text-sm font-black text-packam-brown transition hover:bg-packam-yellow-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black">Sign up</Link>
             </div>
           )}
           {menuUser && <StudentProfileMenu displayName={menuUser.displayName} initial={menuUser.initial} roleLabel={menuUser.roleLabel} items={secondary} />}
@@ -82,6 +85,7 @@ export async function StudentNavbar() {
     </header>
     <SiteStatusBanner />
     {showOrderingHours && <OrderingHoursNotice clock={orderingClock()} />}
+    {bottomItems && <BottomNav items={bottomItems} />}
     </>
   );
 }

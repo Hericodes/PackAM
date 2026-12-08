@@ -45,7 +45,7 @@ export const viewport: Viewport = {
   // Lets env(safe-area-inset-*) report the notch and home-indicator areas, so fixed bars can avoid them.
   viewportFit: "cover",
   // The browser bar and installed app's title bar match the cream page background.
-  themeColor: "#fffdf7",
+  themeColor: "#fffbf1",
 };
 
 export default function RootLayout({

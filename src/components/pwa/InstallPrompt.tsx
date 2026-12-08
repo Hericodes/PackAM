@@ -14,7 +14,7 @@ export function InstallPrompt({ onInstall, onDismiss, ios }: { onInstall: () => 
   return (
     <section
       aria-labelledby="install-prompt-title"
-      className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-[24px] border border-black/10 bg-white p-4 shadow-[0_14px_40px_rgba(8,8,8,0.16)] sm:inset-x-auto sm:right-7 sm:bottom-7 sm:w-[380px] sm:p-5"
+      className="pk-above-nav fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-md rounded-[24px] border border-black/10 bg-white p-4 shadow-[0_14px_40px_rgba(8,8,8,0.16)] sm:inset-x-auto sm:right-7 sm:bottom-7 sm:w-[380px] sm:p-5"
     >
       <button type="button" onClick={onDismiss} aria-label="Close" className="absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full text-black/50 transition hover:bg-black/5 hover:text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-black">
         <Icon name="close" className="h-[18px] w-[18px]" />

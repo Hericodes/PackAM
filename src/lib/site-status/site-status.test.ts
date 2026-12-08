@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { OrderingClosedError, orderingClosedBody } from "../ordering-hours";
 import { OrdersPausedError, assertOrdersAccepted, parseSiteStatusInput, readSiteStatus, resetSiteStatusProbe, siteMessage } from "./site-status";
-import { MEME_BUTTONS, memeShareText, parseMemeInput } from "../memes/meme-rules";
 
 afterEach(resetSiteStatusProbe);
 
@@ -42,15 +41,4 @@ test("before the migration the site is always open; afterwards a pause blocks ne
   await assert.rejects(assertOrdersAccepted(client(true, { mode: "MAINTENANCE", message: null })), OrdersPausedError);
   resetSiteStatusProbe();
   await assert.doesNotReject(assertOrdersAccepted(client(true, { mode: "OPEN", message: "Hello" })));
-});
-
-test("memes: a teaser and a punchline; the button only goes to a PackAM page", () => {
-  const parsed = parseMemeInput({ teaser: "You dey find girlfriend? 👀", punchline: "Nothing for you 😂 order food make your body come down", button: "food" });
-  assert.deepEqual(parsed, { ok: true, data: { teaser: "You dey find girlfriend? 👀", punchline: "Nothing for you 😂 order food make your body come down", imageUrl: null, ctaLabel: MEME_BUTTONS[0].label, ctaHref: "/food", published: true } });
-  assert.equal(parseMemeInput({ teaser: "Hi", punchline: "Too short teaser" }).ok, false);
-  assert.equal(parseMemeInput({ teaser: "Okay okay", punchline: "Fine", button: "https://evil.example" }).ok, false, "never an outside link");
-  assert.equal(parseMemeInput({ teaser: "Okay okay", punchline: "Fine", imageUrl: "http://insecure.example/a.png" }).ok, false);
-  const noButton = parseMemeInput({ teaser: "Okay okay", punchline: "Fine fine", button: "" });
-  assert.ok(noButton.ok && noButton.data.ctaHref === null);
-  assert.match(memeShareText("You don chop?"), /^You don chop\? 😂 Tap to see the answer on PackAM Wahala Corner$/);
 });

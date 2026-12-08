@@ -9,14 +9,6 @@ test("the marketplace page has no delivery-fee sentence under the heading", () =
   assert.doesNotMatch(page, /Prices include everything|added once per order|except the flat/);
 });
 
-test("the homepage greets students in the PackAM voice, a different Pidgin greeting each visit", () => {
-  const page = source("./page.tsx");
-  assert.match(page, /pickHomeGreeting\(/);
-  assert.match(page, /RememberGreeting/);
-  assert.match(source("../lib/home-greetings.ts"), /Wetin dey sup\?/);
-  assert.doesNotMatch(page, /What brings you here today\?/);
-});
-
 test("admin data tables stack into labelled cards on phones: every cell has a label", () => {
   // Categories moved to a card layout (one card per category), which needs no table stacking.
   for (const path of ["./admin/payments/page.tsx", "./admin/finance/page.tsx"]) {
@@ -133,14 +125,25 @@ test("delivery prices outside checkout come from the speeds on sale, never the o
   assert.deepEqual(files.filter((file) => source(`../${file}`).includes("CHECKOUT_DELIVERY_FEE")).sort(), ["lib/checkout-pricing.ts", "lib/delivery-tiers.ts"]);
 });
 
-test("the homepage shows Food, Order Stuff and Printing together (Food first and biggest), and no Student Verification", () => {
+test("the homepage is a marketplace: search, banner, categories, then real products and shops, and no Wahala Corner", () => {
   const page = source("./page.tsx");
   const render = page.slice(page.indexOf("export default async function HomePage"));
-  const services = render.slice(render.indexOf('aria-label="PackAM services"'));
-  assert.ok(services.indexOf("<FoodHero") > 0 && services.indexOf("<FoodHero") < services.indexOf("MORE_SERVICES.map"), "the food tile comes first");
-  assert.ok(services.indexOf("MORE_SERVICES.map") < services.indexOf("</ul>"), "Order Stuff and Printing are in the same grid as Food, not below the fold");
-  assert.match(page, /function FoodHero[\s\S]*?<Link\s+href="\/food"/, "the food tile goes to Food");
-  const order = [/id: "order"[^}]*href: "\/search"/, /id: "printing"[^}]*href: "\/printing"/].map((pattern) => page.search(pattern));
-  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `services in order: ${order}`);
+  const order = ["<StudentNavbar", "<HomeSearchBar", "<HeroBanner", "<CategoryGrid", "home-popular", "home-shops", "home-newest"].map((marker) => render.indexOf(marker));
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), `sections in order: ${order}`);
+  assert.match(page, /readHomeFeed\(\)/, "products come from the database");
+  assert.doesNotMatch(page, /₦\s?\d/, "no price is written into the page");
+  assert.doesNotMatch(page, /wahala|meme/i);
+  assert.match(source("../config/home-promo.ts"), /Campus wahala\? Leave am for us\./, "the banner's words live in one config file");
   assert.doesNotMatch(page, /Student Verification/);
+});
+
+test("Wahala Corner is removed: no page, no component, no link, and old links go home", () => {
+  for (const path of ["./wahala/page.tsx", "./wahala/[id]/page.tsx", "./admin/memes/page.tsx", "../components/memes/MemeCard.tsx", "../lib/memes/meme-store.ts"]) {
+    assert.throws(() => source(path), path);
+  }
+  const files = (readdirSync(new URL("..", import.meta.url), { recursive: true }) as string[])
+    .map((file) => file.replaceAll("\\", "/"))
+    .filter((file) => /\.tsx?$/.test(file) && !file.endsWith(".test.ts"));
+  assert.deepEqual(files.filter((file) => /Wahala Corner|\/wahala|MemeCard|meme-store/.test(source(`../${file}`))), []);
+  assert.match(readFileSync(new URL("../../next.config.ts", import.meta.url), "utf8"), /source: "\/wahala", destination: "\/"/);
 });

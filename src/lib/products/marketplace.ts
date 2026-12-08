@@ -35,18 +35,74 @@ export function rankProducts<T extends Rankable>(products: T[], query: string, t
     .map(({ product }) => product);
 }
 
+/** How Explore can order products. "" is the default: best match when searching, otherwise newest (A–Z in a category). */
+export const MARKETPLACE_SORTS = ["popular", "price-asc", "price-desc", "newest"] as const;
+export type MarketplaceSort = (typeof MARKETPLACE_SORTS)[number];
+export const SORT_LABELS: Record<MarketplaceSort, string> = {
+  popular: "Popularity",
+  "price-asc": "Price: low to high",
+  "price-desc": "Price: high to low",
+  newest: "Recently added",
+};
+
+export function parseSort(value: unknown): MarketplaceSort | "" {
+  return typeof value === "string" && (MARKETPLACE_SORTS as readonly string[]).includes(value) ? (value as MarketplaceSort) : "";
+}
+
+/** A price filter bound in whole naira, or null when absent or nonsense. */
+export function parsePriceBound(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(String(value).replace(/[₦,\s]/g, ""));
+  return Number.isInteger(number) && number >= 0 && number <= 10_000_000 ? number : null;
+}
+
+/** Min and max in the right order (a student who types them backwards still gets results). */
+export function priceBounds(min: number | null, max: number | null) {
+  return min !== null && max !== null && min > max ? { min: max, max: min } : { min, max };
+}
+
+export type MarketplaceNarrow = {
+  sub?: string;
+  label?: string;
+  sort?: MarketplaceSort | "";
+  min?: number | null;
+  max?: number | null;
+  inStock?: boolean;
+};
+
 /**
- * The marketplace URL for a search and category. "All" is no category parameter at all, and the page
+ * The marketplace URL for a search, category and filters. "All" is no category parameter at all, and the page
  * number is never kept, so changing a filter always starts again from the first page.
  */
-export function marketplaceHref(query: string, category: string, narrow: { sub?: string; label?: string } = {}) {
+export function marketplaceHref(query: string, category: string, narrow: MarketplaceNarrow = {}) {
   const params = new URLSearchParams();
   if (query.trim()) params.set("q", query.trim());
   if (category) params.set("category", category);
   // A subcategory only means something inside its category.
   if (category && narrow.sub) params.set("sub", narrow.sub);
   if (narrow.label) params.set("label", narrow.label);
+  if (narrow.sort) params.set("sort", narrow.sort);
+  if (narrow.min !== null && narrow.min !== undefined) params.set("min", String(narrow.min));
+  if (narrow.max !== null && narrow.max !== undefined) params.set("max", String(narrow.max));
+  if (narrow.inStock) params.set("stock", "1");
   return `/search${params.size ? `?${params}` : ""}`;
+}
+
+/** Best sellers first (units sold in paid orders); products with equal sales keep their current order. */
+export function sortBySales<T extends { id: string }>(items: T[], sold: Map<string, number>): T[] {
+  return items
+    .map((item, index) => ({ item, index, sold: sold.get(item.id) ?? 0 }))
+    .sort((a, b) => b.sold - a.sold || a.index - b.index)
+    .map(({ item }) => item);
+}
+
+/** Price order on what the card shows; equal prices keep their current order. */
+export function sortByPrice<T extends { customerPrice: number }>(items: T[], direction: "asc" | "desc"): T[] {
+  const sign = direction === "asc" ? 1 : -1;
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => sign * (a.item.customerPrice - b.item.customerPrice) || a.index - b.index)
+    .map(({ item }) => item);
 }
 
 /** Adds the next page to what is already shown, without repeating a product that moved between pages. */

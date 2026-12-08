@@ -6,45 +6,83 @@ export type NavItem = {
   href: string;
   label: string;
   icon: IconName;
-  /** Extra path prefixes that should mark this item active (e.g. product pages under Shop). */
+  /** Extra path prefixes that should mark this item active (e.g. product pages under Explore). */
   match?: string[];
 };
 
+/** Exact match only: "/" must not light up on every page. */
+const exactHome = (pathname: string) => pathname === "/";
+
 /**
  * Destinations are role-aware so nobody is shown a link that will only send them to /unauthorized.
- * `primary` sits in the navbar; `secondary` lives in the profile menu (desktop) and mobile sheet.
+ * `primary` sits in the navbar (tablets and up); `secondary` lives in the profile menu (desktop) and mobile sheet.
  * Settings (name, email, password, devices) is for every signed-in role.
  */
 export function navItemsFor(role: NavRole): { primary: NavItem[]; secondary: NavItem[] } {
-  const shop: NavItem = { href: "/search", label: "Shop", icon: "shop", match: ["/products"] };
+  const explore: NavItem = { href: "/search", label: "Explore", icon: "search", match: ["/products"] };
+  const food: NavItem = { href: "/food", label: "Food", icon: "food" };
   const printing: NavItem = { href: "/printing", label: "Printing", icon: "printer" };
   const saved: NavItem = { href: "/saved", label: "Saved", icon: "heart" };
   const support: NavItem = { href: "/support", label: "Help & support", icon: "help" };
   const settings: NavItem = { href: "/settings", label: "Settings", icon: "settings" };
-  // Memes from the PackAM team: open to everyone.
-  const wahala: NavItem = { href: "/wahala", label: "Wahala Corner 😂", icon: "message" };
 
   switch (role) {
     case "STUDENT":
       return {
-        primary: [shop, printing, { href: "/orders", label: "My orders", icon: "package" }, saved],
+        primary: [explore, food, printing, { href: "/orders", label: "Orders", icon: "package" }],
         secondary: [
           { href: "/account", label: "Account", icon: "user" },
+          saved,
           { href: "/product-requests", label: "My requests", icon: "requests" },
-          wahala,
           settings,
           support,
         ],
       };
     case "RUNNER":
-      return { primary: [shop, printing, { href: "/runner", label: "Runner hub", icon: "truck" }], secondary: [settings, support] };
+      return { primary: [explore, food, printing, { href: "/runner", label: "Runner hub", icon: "truck" }], secondary: [settings, support] };
     case "ADMIN":
-      return { primary: [shop, printing, { href: "/admin", label: "Operations", icon: "dashboard" }], secondary: [settings] };
+      return { primary: [explore, food, printing, { href: "/admin", label: "Operations", icon: "dashboard" }], secondary: [settings] };
     default:
-      return { primary: [shop, printing, saved], secondary: [wahala] };
+      return { primary: [explore, food, printing, saved], secondary: [] };
   }
 }
 
+/**
+ * The fixed bar at the bottom of phone screens, for students and visitors (runners and operations keep their own
+ * tools). Visitors' Orders, Cart and Account lead to sign-in, which brings them back afterwards.
+ */
+export function bottomNavItemsFor(role: NavRole): NavItem[] | null {
+  if (role !== null && role !== "STUDENT") return null;
+  return [
+    { href: "/", label: "Home", icon: "home" },
+    { href: "/search", label: "Explore", icon: "search", match: ["/products", "/food", "/printing", "/saved"] },
+    { href: "/orders", label: "Orders", icon: "package", match: ["/printing/jobs"] },
+    { href: "/cart", label: "Cart", icon: "cart", match: ["/checkout"] },
+    role === "STUDENT"
+      ? { href: "/account", label: "Account", icon: "user", match: ["/settings", "/notifications", "/support", "/product-requests"] }
+      : { href: "/login", label: "Account", icon: "user", match: ["/register"] },
+  ];
+}
+
 export function isNavItemActive(item: NavItem, pathname: string) {
+  if (item.href === "/") return exactHome(pathname);
   return [item.href, ...(item.match ?? [])].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+/**
+ * The one bottom-bar item that is current. Orders beats Explore on /printing/jobs (a print job is an order), so
+ * the most specific match wins.
+ */
+export function activeBottomNavHref(items: NavItem[], pathname: string): string | null {
+  let best: { href: string; length: number } | null = null;
+  for (const item of items) {
+    if (item.href === "/") {
+      if (exactHome(pathname)) return "/";
+      continue;
+    }
+    for (const prefix of [item.href, ...(item.match ?? [])]) {
+      if ((pathname === prefix || pathname.startsWith(`${prefix}/`)) && (!best || prefix.length > best.length)) best = { href: item.href, length: prefix.length };
+    }
+  }
+  return best?.href ?? null;
 }

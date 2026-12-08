@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
     return [
       // Normally done by the Vercel domain settings before the app runs; this is the fallback. Query strings carry over.
       { source: "/:path*", has: [{ type: "host", value: APEX_HOST }], destination: `${CANONICAL_ORIGIN}/:path*`, permanent: true },
+      // Wahala Corner was removed for good (2026-12-08). Links already shared on WhatsApp land on the homepage.
+      { source: "/wahala", destination: "/", permanent: true },
+      { source: "/wahala/:id", destination: "/", permanent: true },
     ];
   },
   async headers() {
