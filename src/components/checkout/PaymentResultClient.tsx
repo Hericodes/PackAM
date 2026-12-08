@@ -180,7 +180,7 @@ export function PaymentResultClient({ reference }: { reference: string }) {
     <>
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-3xl font-black text-green-800" aria-hidden="true">✓</div>
       <h1 aria-live="polite" className="mt-5 text-2xl font-black sm:text-3xl">{PAYMENT_COPY.successTitle}</h1>
-      <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-black/70">Order don enter! 🫡 We dey find a runner to bring your stuff.</p>
+      <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-black/70">Order don enter! 🫡 Track it below: you’ll see when it goes to a runner (orders paid outside delivery hours start when delivery opens).</p>
       {noticeLine}
       <div className="mt-7"><Link href={orderId ? `/orders/${orderId}` : "/orders"} className={primaryLink}>{orderId ? "Track Order" : "View my orders"}</Link></div>
     </>

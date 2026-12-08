@@ -3,6 +3,7 @@ import { db } from "../../../../lib/db";
 import { setRunnerAvailability } from "../../../../lib/orders/runner-service";
 import { runnerDashboardStatus } from "../../../../lib/runners/runner-access";
 import { canDeliver } from "../../../../lib/orders/runner-offer-policy";
+import { releaseScheduledWorkSoon } from "../../../../lib/orders/scheduled-release";
 
 /**
  * Going available or offline. Runners need a profile operations set up and verified. Admins can deliver too
@@ -19,6 +20,8 @@ export async function PATCH(request: Request) {
     if (session.user.role === "ADMIN") {
       await db.runnerProfile.upsert({ where: { userId: session.user.id }, create: { userId: session.user.id, isVerified: true, isAvailable: false }, update: { isVerified: true } });
     }
+    // A runner coming online at 8am releases the night's pre-orders first, so they are offered straight away.
+    if (body.available) await releaseScheduledWorkSoon();
     const result = await setRunnerAvailability(session.user.id, body.available);
     return Response.json(result);
   } catch (error) {

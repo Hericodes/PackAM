@@ -14,7 +14,8 @@ import {
 } from "./document";
 import type { PrintUploadIdentity } from "./document-validation";
 import { transitionPrintJobInTransaction } from "./status";
-import { assertOrderingOpen } from "../ordering-hours";
+import { assertPreorderAllowed } from "../ordering-hours";
+import { SCHEDULED_NOTE_PREFIX } from "../orders/scheduled-orders";
 import { assertOrdersAccepted } from "../site-status/site-status";
 import { assertDeliverableLocation } from "../service-area";
 import {
@@ -326,8 +327,9 @@ export async function preparePrintJobForPayment(
   configuration: PrintConfiguration,
 ) {
   if (!deliveryLocationId) throw new Error("Choose a saved delivery location.");
-  // Printing follows the same 8am–5pm ordering hours; uploading, settings and quotes stay open all day.
-  assertOrderingOpen();
+  // Printing can be pre-ordered any time (not on a closed day); outside delivery hours it is delivered from the next
+  // opening. Uploading, settings and quotes stay open all day.
+  assertPreorderAllowed();
   // Admin → Site status: orders paused or maintenance.
   await assertOrdersAccepted(db);
   return db.$transaction(async (tx) => {
@@ -536,8 +538,8 @@ export async function createPrintPaymentAttempt(
         assertPrintCheckoutSnapshotsMatch(outstandingAttempt.checkoutSnapshot, snapshot);
         return outstandingAttempt;
       }
-      // A new attempt only: within ordering hours, to a location on OOU main campus. Resuming one (above) still works.
-      assertOrderingOpen();
+      // A new attempt only: not on a closed day, to a location on OOU main campus. Resuming one (above) still works.
+      assertPreorderAllowed();
       await assertOrdersAccepted(tx);
       assertDeliverableLocation(location);
       if (JSON.stringify(job.checkoutSnapshot) !== JSON.stringify(snapshot)) {
@@ -687,9 +689,10 @@ export async function getStudentPrintTracking(userId: string, printJobId: string
       total: true,
       checkoutSnapshot: true,
       createdAt: true,
+      findingRunnerAt: true,
       document: { select: { originalFileName: true } },
       payments: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } },
-      statusHistory: { orderBy: { createdAt: "asc" }, select: { id: true, status: true, createdAt: true } },
+      statusHistory: { orderBy: { createdAt: "asc" }, select: { id: true, status: true, createdAt: true, note: true } },
     },
   });
   if (!job) return null;
@@ -709,7 +712,9 @@ export async function getStudentPrintTracking(userId: string, printJobId: string
     deliveryFee: job.deliveryFee,
     total: job.total,
     createdAt: job.createdAt,
-    statusHistory: job.statusHistory,
+    findingRunnerAt: job.findingRunnerAt,
+    // Status notes are operations-only; the page only learns whether the job was booked for delivery hours.
+    statusHistory: job.statusHistory.map(({ note, ...entry }) => ({ ...entry, scheduled: entry.status === "PAYMENT_CONFIRMED" && Boolean(note?.startsWith(SCHEDULED_NOTE_PREFIX)) })),
     documentName: job.document?.originalFileName ?? null,
     paymentStatus: job.payments[0]?.status ?? null,
     deliveryLocationLabel: typeof snapshot.deliveryLocationLabel === "string" ? snapshot.deliveryLocationLabel : null,

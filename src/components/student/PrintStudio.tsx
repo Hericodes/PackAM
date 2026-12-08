@@ -4,7 +4,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import type { DeliveryLocation } from "../checkout/LocationSelector";
 import { CheckoutLocationStep } from "../checkout/CheckoutLocationStep";
 import { useOrderingStatus } from "../ordering/useOrderingStatus";
-import { openingPhrase, orderingHoursLabel, type OrderingClock } from "../../lib/ordering-hours";
+import { closureOn, openingPhrase, orderingHoursLabel, type OrderingClock } from "../../lib/ordering-hours";
 import { Icon } from "../ui/Icon";
 import { PRINTING_LIMITS } from "../../lib/printing/limits";
 import { parsePageSelection } from "../../lib/printing/page-selection";
@@ -161,9 +161,11 @@ export function PrintStudio({ initialJob, ordering: orderingClock }: PrintStudio
   const [configuration, setConfiguration] = useState(() => configurationFromJob(initialJob));
   // Delivery always starts from the phone's live location, so nothing is preselected.
   const [selectedLocation, setSelectedLocation] = useState<DeliveryLocation | null>(null);
-  // Before 8am and from 5pm: upload, settings and price all work; paying waits for opening time.
+  // Outside delivery hours (8am–5pm, Monday to Friday) printing can still be paid for as a pre-order: it's printed
+  // and delivered from the next opening. Only a closed day (or PREORDERS=off) makes paying wait.
   const ordering = useOrderingStatus(orderingClock);
-  const orderingOpen = ordering.open;
+  const preorder = !ordering.open && orderingClock.preorders === true && !closureOn(orderingClock.hours, new Date(orderingClock.serverNow));
+  const orderingOpen = ordering.open || preorder;
   // "at 8am" later today, else "Monday at 8am".
   const opening = ordering.open ? "" : openingPhrase(ordering, orderingClock.hours);
   const [quoteState, setQuoteState] = useState<{
@@ -565,7 +567,7 @@ export function PrintStudio({ initialJob, ordering: orderingClock }: PrintStudio
               <button type="button" onClick={() => void prepareForPayment()} disabled={!canPrepare} className="flex min-h-12 w-full items-center justify-center rounded-full bg-black px-5 text-sm font-black text-white transition hover:bg-black/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40">
                 {!orderingOpen ? `Ordering opens ${opening}` : preparing ? "Preparing payment…" : "Continue to payment"}
               </button>
-              <p className="mt-2 text-center text-xs leading-5 text-black/50">{orderingOpen ? "Your total is checked and saved by PackAM before secure checkout." : `${!ordering.open && ordering.note ? `${ordering.note} ` : ""}We take orders ${orderingHoursLabel(orderingClock.hours)}. Your print job is saved, so come back ${opening} to pay.`}</p>
+              <p className="mt-2 text-center text-xs leading-5 text-black/50">{preorder ? `Pre-order: we deliver ${orderingHoursLabel(orderingClock.hours)}, so your prints arrive from ${opening.replace(/^at /, "")}. You can cancel for a full refund until a runner takes it.` : orderingOpen ? "Your total is checked and saved by PackAM before secure checkout." : `${!ordering.open && ordering.note ? `${ordering.note} ` : ""}We take orders ${orderingHoursLabel(orderingClock.hours)}. Your print job is saved, so come back ${opening} to pay.`}</p>
             </section>
           </>
         ) : (

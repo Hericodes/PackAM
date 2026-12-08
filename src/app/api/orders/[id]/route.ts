@@ -3,6 +3,8 @@ import { db } from "../../../../lib/db";
 import { loadOrderDeliveryTiers } from "../../../../lib/delivery-tier-store";
 import { describeOrderDelivery } from "../../../../lib/delivery-tiers";
 import { decidePriceChange } from "../../../../lib/orders/runner-service";
+import { ScheduledCancelError, cancelScheduledOrder } from "../../../../lib/orders/scheduled-cancel";
+import { consumeRateLimit } from "../../../../lib/rate-limit";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -61,6 +63,17 @@ export async function POST(request: Request, context: Context) {
   const { id: orderId } = await context.params;
   try {
     const body = await request.json();
+    // A pre-order still waiting for delivery hours: the student may cancel it for a full refund.
+    if (body?.action === "cancel-scheduled") {
+      const rate = await consumeRateLimit(`order-cancel:${session.user.id}`, 10, 10 * 60 * 1000);
+      if (!rate.allowed) return Response.json({ error: "Please wait a little before trying again." }, { status: 429 });
+      try {
+        return Response.json(await cancelScheduledOrder(session.user.id, orderId));
+      } catch (error) {
+        if (error instanceof ScheduledCancelError) return Response.json({ error: error.message }, { status: error.status });
+        throw error;
+      }
+    }
     if (body?.action !== "price-decision" || typeof body.sourcingId !== "string" || !["CONTINUE", "CANCEL"].includes(body.decision)) {
       return Response.json({ error: "Price decision is incomplete." }, { status: 400 });
     }

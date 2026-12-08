@@ -8,6 +8,7 @@ import { ORDER_STATUS_GROUPS, adminListHref, orderListWhere } from "../../../lib
 import { orderStatusDisplay, paymentStatusDisplay } from "../../../lib/ops-status";
 import { formatCampusTime, shortReference } from "../../../lib/student-copy";
 import { StatusBadge } from "../../../components/ui/StatusBadge";
+import { formatDeliveryStart, scheduledStart } from "../../../lib/orders/scheduled-orders";
 
 const take = 50;
 // Order statuses an order can actually be listed in (orders are created after payment).
@@ -19,7 +20,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
   const { where, status, q } = orderListWhere(params.status, params.q);
   const page = Math.max(1, Math.floor(Number(params.page)) || 1);
   const [orders, total] = await Promise.all([
-    db.order.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * take, take, select: { id: true, status: true, total: true, createdAt: true, deliveryLocation: { select: { label: true } }, user: { select: { firstName: true, lastName: true, email: true } }, payment: { select: { status: true } }, assignedRunner: { select: { user: { select: { firstName: true } } } }, _count: { select: { items: true } } } }),
+    db.order.findMany({ where, orderBy: { createdAt: "desc" }, skip: (page - 1) * take, take, select: { id: true, status: true, total: true, createdAt: true, findingRunnerAt: true, deliveryLocation: { select: { label: true } }, user: { select: { firstName: true, lastName: true, email: true } }, payment: { select: { status: true } }, assignedRunner: { select: { user: { select: { firstName: true } } } }, _count: { select: { items: true } } } }),
     db.order.count({ where }),
   ]);
   // Delivery speeds for this page, in one query of their own (no row: "Standard delivery").
@@ -47,7 +48,9 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
     <section aria-label="Orders" className="mt-5 overflow-hidden rounded-2xl bg-white">
       <div className="hidden grid-cols-[1.4fr_1fr_1fr_1fr_auto] gap-3 border-b border-black/5 bg-[#f7f5ee] px-4 py-2.5 text-xs font-black uppercase tracking-wide text-black/45 md:grid"><span>Student</span><span>Order status</span><span>Payment</span><span>Placed</span><span className="text-right">Total</span></div>
       <ul className="divide-y divide-black/5">{orders.map((order) => {
-        const orderDisplay = orderStatusDisplay(order.status);
+        // A pre-order still waiting for delivery hours reads "Scheduled", with when it goes to runners.
+        const startsAt = scheduledStart(order);
+        const orderDisplay = startsAt ? { label: `Scheduled · ${formatDeliveryStart(startsAt)}`, tone: "info" as const } : orderStatusDisplay(order.status);
         const paymentDisplay = paymentStatusDisplay(order.payment?.status);
         const delivery = describeOrderDelivery(tiers.get(order.id));
         return <li key={order.id}><Link href={`/admin/orders/${order.id}`} className="grid gap-2 p-4 hover:bg-black/2 md:grid-cols-[1.4fr_1fr_1fr_1fr_auto] md:items-center md:gap-3">

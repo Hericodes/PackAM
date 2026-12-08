@@ -27,7 +27,9 @@ import { readDeliveryTierQuotesInTransaction, writeOrderDeliveryTierInTransactio
 import { describeDetails, parseLineDetails, type LineDetails } from "../food/plate";
 import { describeOptions, parseVariantDetails, type VariantDetails } from "../products/variants";
 import { CartNotPayableError, CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PaymentFinalizationMismatchError, PriceChangedError } from "./payment-errors";
-import { assertOrderingOpen } from "../ordering-hours";
+import { assertOrderingOpen, assertPreorderAllowed, deliveryStartAt, deliveryStartPhrase, orderingHoursFromEnv, orderingStatus, preordersEnabled } from "../ordering-hours";
+import { queueOrderUpdateEmail } from "../email/campaign-store";
+import { SCHEDULED_NOTE_PREFIX } from "../orders/scheduled-orders";
 import { assertOrdersAccepted } from "../site-status/site-status";
 import { assertDeliverableLocation } from "../service-area";
 import { PROMO_MESSAGES, PromoCodeRejectedError, normalizePromoCode, promoFromSnapshot, snapshotHasPromo, snapshotPromoCode, type SnapshotPromo } from "../promo/promo-rules";
@@ -190,9 +192,6 @@ export async function createPaymentAttempt(
       });
       // Before any pricing, so an attempt started while its speed was on sale can still be resumed after it's turned off.
       if (existing) return resumable(existing, tier, promoCode, checkout.section);
-      // Outside ordering hours (8am–5pm campus time) no new attempt is created. Resuming one started in time
-      // (above) still works, so a student who opened the payment page at 4:59pm can finish paying.
-      assertOrderingOpen();
       // Admin → Site status: orders paused or maintenance. Resuming an attempt (above) still works.
       await assertOrdersAccepted(tx);
 
@@ -203,6 +202,15 @@ export async function createPaymentAttempt(
       if (!student) throw new Error("This student account is not active.");
 
       const section = checkout.section ?? await onlyCartWithItems(tx, cartOwnerId);
+      // Delivery hours (8am–5pm campus time, Monday to Friday). Food is taken only within them: cooked food can't
+      // wait overnight. Shop items can be pre-ordered any time (not on a closed day) and are delivered from the next
+      // opening, at the standard speed only: the faster speeds mean nothing until runners are out. Resuming an
+      // attempt (above) still works either way.
+      const hours = orderingHoursFromEnv();
+      const now = new Date();
+      if (section === "food") assertOrderingOpen(now, hours);
+      else assertPreorderAllowed(now, hours);
+      const preorder = section !== "food" && !orderingStatus(now, hours).open;
       // Prices, availability and open shops, all from the database right now (the delivery fee follows below).
       const [cart, location] = await Promise.all([
         priceCart(tx, cartOwnerId, section),
@@ -223,6 +231,7 @@ export async function createPaymentAttempt(
       // A speed that is off or unpriced is refused: nothing is created, and it is never swapped for another speed.
       const quote = quoteFor(await readDeliveryTierQuotesInTransaction(tx), tier);
       if (!quote.available || quote.fee === null) throw new DeliveryTierUnavailableError(tier, quote.label);
+      if (preorder && tier !== "CRUISE") throw new DeliveryTierUnavailableError(tier, quote.label);
       const deliveryFee = quote.fee;
 
       const items: SnapshotItem[] = cart.lines.map((line) => {
@@ -486,12 +495,12 @@ export async function removeCheckoutItemsFromCart(tx: Prisma.TransactionClient, 
  * speed turned off or repriced after payment started is still honoured). Never blocks the order: when the row can't
  * be written (tables missing, or a damaged snapshot) an Oya Now!/Sharp Sharp order alerts admins to dispatch it by hand.
  */
-async function recordOrderDeliveryTier(tx: Prisma.TransactionClient, orderId: string, checkoutSnapshot: Prisma.JsonValue | null, confirmedAt: Date) {
+async function recordOrderDeliveryTier(tx: Prisma.TransactionClient, orderId: string, checkoutSnapshot: Prisma.JsonValue | null, startsAt: Date) {
   const paid = parseSnapshotDeliveryTier(checkoutSnapshot);
   if (paid.kind === "legacy") return; // paid before delivery tiers: "Standard delivery", Cruise priority
   const written = paid.kind === "tier" && await writeOrderDeliveryTierInTransaction(tx, {
     orderId, tier: paid.tier, etaMinMinutes: paid.etaMinMinutes, etaMaxMinutes: paid.etaMaxMinutes,
-    dueAt: deliveryDueAt(confirmedAt, paid.etaMaxMinutes), settingsVersion: paid.settingsVersion,
+    dueAt: deliveryDueAt(startsAt, paid.etaMaxMinutes), settingsVersion: paid.settingsVersion,
   });
   if (written || (paid.kind === "tier" && !isUrgentTier(paid.tier))) return;
   await notifyAdmins(tx, {
@@ -558,12 +567,18 @@ export async function completeVerifiedPayment(verified: VerifiedProviderPayment)
       select: { id: true },
     });
     const confirmedAt = new Date();
+    // A pre-order (shop items paid outside delivery hours) is booked: it stays PAYMENT_CONFIRMED and reaches runners
+    // when delivery opens (scheduled-release.ts). Food always goes out at once, as before.
+    const hours = orderingHoursFromEnv();
+    const releaseAt = snapshot.shopId || !preordersEnabled() ? confirmedAt : deliveryStartAt(confirmedAt, hours);
+    const scheduled = releaseAt.getTime() > confirmedAt.getTime();
     const order = await tx.order.create({
       data: {
         userId: attempt.userId,
         status: "PAYMENT_CONFIRMED",
-        // One clock for the order: dispatch, urgent escalation and the delivery due time all start here.
-        findingRunnerAt: confirmedAt,
+        // One clock for the order: dispatch, urgent escalation and the delivery due time all start here (for a
+        // pre-order, when delivery opens, so the runner deadline and the promised window count from then).
+        findingRunnerAt: releaseAt,
         subtotal: snapshot.subtotal,
         deliveryFee: snapshot.deliveryFee,
         total: attempt.amount,
@@ -588,7 +603,7 @@ export async function completeVerifiedPayment(verified: VerifiedProviderPayment)
         statusHistory: {
           create: {
             status: "PAYMENT_CONFIRMED",
-            note: "Payment verified by provider.",
+            note: scheduled ? `${SCHEDULED_NOTE_PREFIX} delivery from ${releaseAt.toISOString()}. Payment verified by provider.` : "Payment verified by provider.",
             createdAt: confirmedAt,
           },
         },
@@ -596,13 +611,19 @@ export async function completeVerifiedPayment(verified: VerifiedProviderPayment)
       select: { id: true },
     });
     // The paid speed goes on the order before it is offered to runners, so the offers can follow its priority.
-    await recordOrderDeliveryTier(tx, order.id, attempt.checkoutSnapshot, confirmedAt);
+    await recordOrderDeliveryTier(tx, order.id, attempt.checkoutSnapshot, releaseAt);
 
-    await transitionOrderInTransaction(tx, {
-      orderId: order.id,
-      toStatus: "FINDING_RUNNER",
-      note: "Order is ready for runner assignment.",
-    });
+    if (scheduled) {
+      const message = `Payment confirmed ✓ Your order is booked. Delivery starts ${deliveryStartPhrase(confirmedAt, hours)}; we’ll tell you when a runner is on it.`;
+      await createNotification(tx, { userId: attempt.userId, orderId: order.id, type: "PAYMENT", title: "Order scheduled", message, idempotencyKey: `order-scheduled:${order.id}` });
+      await queueOrderUpdateEmail(tx, { userId: attempt.userId, orderId: order.id, title: "Order scheduled", message });
+    } else {
+      await transitionOrderInTransaction(tx, {
+        orderId: order.id,
+        toStatus: "FINDING_RUNNER",
+        note: "Order is ready for runner assignment.",
+      });
+    }
     const claim = await tx.payment.updateMany({
       where: {
         id: attempt.id,
@@ -635,7 +656,7 @@ export async function completeVerifiedPayment(verified: VerifiedProviderPayment)
       });
     }
 
-await offerFindingOrderToAvailableRunners(tx, order.id);
+    if (!scheduled) await offerFindingOrderToAvailableRunners(tx, order.id);
 
     return { orderId: order.id, alreadyProcessed: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }), { attempts: 8, baseDelayMs: 25 });

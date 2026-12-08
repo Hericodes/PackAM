@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DeliveryLocation, hasPin } from "./LocationSelector";
@@ -13,7 +13,7 @@ import { productImageDeliveryUrl } from "../../lib/cloudinary-url";
 import { productGlyph } from "../../lib/products/category-display";
 import { DELIVERY_TIER_LABELS, checkoutDeliveryFee, formatEta, parseDeliveryTier, type DeliveryTierCode, type DeliveryTierQuote } from "../../lib/delivery-tiers";
 import { deliveryTierProblem, initialDeliveryTier, paymentAttemptStorageKey } from "../../lib/checkout-delivery-step";
-import { openingPhrase, orderingHoursLabel, type OrderingClock } from "../../lib/ordering-hours";
+import { closureOn, openingPhrase, orderingHoursLabel, type OrderingClock } from "../../lib/ordering-hours";
 import { useOrderingStatus } from "../ordering/useOrderingStatus";
 import { promoDiscount, type PromoRule } from "../../lib/promo/promo-rules";
 import type { CartSection } from "../../lib/food/cart-context";
@@ -84,9 +84,14 @@ type CheckoutClientProps = {
 
 const money = (amount: number) => `₦${amount.toLocaleString()}`;
 
-export function CheckoutClient({ section = "stuff", orderForStudent = false, cashbackBalance = 0, items: initialItems, tiers, ordering: orderingClock, providerName = "our payment partner", payByTransfer = false, shopName = null, problems = [] }: CheckoutClientProps) {
+export function CheckoutClient({ section = "stuff", orderForStudent = false, cashbackBalance = 0, items: initialItems, tiers: quotedTiers, ordering: orderingClock, providerName = "our payment partner", payByTransfer = false, shopName = null, problems = [] }: CheckoutClientProps) {
   const router = useRouter();
   const { setSummary, refresh: refreshCart } = useCartExperience();
+  // Delivery hours (8am–5pm, Monday to Friday) flip by themselves at opening and closing time. Outside them, shop
+  // items can still be paid for as a pre-order (delivered from the next opening, standard speed only); food can't.
+  const ordering = useOrderingStatus(orderingClock);
+  const preorder = section !== "food" && !ordering.open && orderingClock.preorders === true && !closureOn(orderingClock.hours, new Date(orderingClock.serverNow));
+  const tiers = useMemo(() => (preorder ? quotedTiers.map((quote) => (quote.tier === "CRUISE" ? quote : { ...quote, available: false })) : quotedTiers), [preorder, quotedTiers]);
   // Admin checkout: the student the order is for, where it goes, and the result once placed.
   const [student, setStudent] = useState<AdminStudent | null>(null);
   const [adminDelivery, setAdminDelivery] = useState<AdminDelivery | null>(null);
@@ -125,9 +130,8 @@ export function CheckoutClient({ section = "stuff", orderForStudent = false, cas
   // The cashback this order would use: as much of the balance as covers the items after the promo code.
   const cashbackUsed = useCashback && !orderForStudent ? cashbackToUse(cashbackBalance, subtotal - discount) : 0;
   const total = subtotal + currentDeliveryFee - discount - cashbackUsed;
-  // Before 8am and from 5pm everything works except paying. Flips by itself at opening and closing time.
-  const ordering = useOrderingStatus(orderingClock);
-  const orderingOpen = ordering.open;
+  // Whether paying is possible now: during delivery hours, or as a pre-order.
+  const orderingOpen = ordering.open || preorder;
   // "at 8am" later today, else "Monday at 8am".
   const opening = ordering.open ? "" : openingPhrase(ordering, orderingClock.hours);
 
@@ -359,7 +363,7 @@ export function CheckoutClient({ section = "stuff", orderForStudent = false, cas
   const paymentButton = (
     <button type="button" onClick={() => void handlePayment()} disabled={!items.length || !orderingOpen || paymentBusy || busyItem !== null || problems.length > 0 || revised !== null || deliveryProblem !== null} aria-busy={paymentBusy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-black px-5 text-sm font-black text-white transition hover:bg-[#262626] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-40">
       {paymentBusy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" aria-hidden="true" /> : <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#feb80a] text-black"><Icon name="arrowRight" className="h-3 w-3" strokeWidth={3} /></span>}
-      {!orderingOpen ? `Ordering opens ${opening}` : orderForStudent ? (paymentBusy ? "Placing order…" : student ? `Place order for ${student.name.split(" ")[0]} · ${money(total)}` : `Place order · ${money(total)}`) : paymentBusy ? (payByTransfer ? "Getting account number…" : `Opening ${providerName}…`) : payByTransfer ? `Get account number · ${money(total)}` : `Pay ${money(total)}`}
+      {!orderingOpen ? `Ordering opens ${opening}` : orderForStudent ? (paymentBusy ? "Placing order…" : student ? `Place order for ${student.name.split(" ")[0]} · ${money(total)}` : `Place order · ${money(total)}`) : paymentBusy ? (payByTransfer ? "Getting account number…" : `Opening ${providerName}…`) : payByTransfer ? `${preorder ? "Pre-order · " : ""}Get account number · ${money(total)}` : `${preorder ? "Pre-order · pay" : "Pay"} ${money(total)}`}
     </button>
   );
 
@@ -549,7 +553,8 @@ export function CheckoutClient({ section = "stuff", orderForStudent = false, cas
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{error}</p>}
         {message && <p role="status" className="rounded-xl bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">{message}</p>}
         {paymentButton}
-        {!orderingOpen && <p role="status" className="rounded-xl bg-[#fff3d6] px-3 py-2 text-xs font-semibold leading-5 text-[#6b4700]">Ordering is closed right now.{!ordering.open && ordering.note ? ` ${ordering.note}` : ""} We take orders {orderingHoursLabel(orderingClock.hours)}; your cart is saved, so come back {opening} to pay.</p>}
+        {preorder && <p role="status" className="rounded-xl bg-[#fff8df] px-3 py-2 text-xs font-semibold leading-5 text-[#6b4700]">Pre-order: we deliver {orderingHoursLabel(orderingClock.hours)}, so delivery starts {opening}. Pay now and it’s booked; you can cancel for a full refund until a runner takes it. Faster speeds are back when delivery opens.</p>}
+        {!orderingOpen && <p role="status" className="rounded-xl bg-[#fff3d6] px-3 py-2 text-xs font-semibold leading-5 text-[#6b4700]">{section === "food" ? "Food orders are taken during delivery hours, while shops are open." : "Ordering is closed right now."}{!ordering.open && ordering.note ? ` ${ordering.note}` : ""} We take orders {orderingHoursLabel(orderingClock.hours)}; your cart is saved, so come back {opening} to pay.</p>}
         <p className="flex items-start gap-2 text-xs leading-5 text-black/55"><Icon name="check" className="mt-0.5 h-3.5 w-3.5 text-[#16803c]" strokeWidth={2.6} /> {payByTransfer ? "You’ll get PackAM’s account number next. Send exactly the total above, then confirm. Your order starts once we see your money." : `You’ll finish paying securely on ${providerName}. The total above is what you’ll be charged.`}</p>
       </aside>
 

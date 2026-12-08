@@ -174,7 +174,7 @@ export function PrintPaymentStatus({
           <>
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-3xl font-black text-green-800" aria-hidden="true">✓</div>
             <h1 className="mt-4 text-2xl font-black">{statusMessage}</h1>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-black/60">We dey find a runner for your print job 🖨️</p>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-black/60">Your print job don enter 🖨️ Track it to see when a runner picks it up (outside delivery hours, that’s when delivery opens).</p>
           </>
         ) : state === "CANCELLED" ? (
           <>

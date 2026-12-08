@@ -13,6 +13,8 @@ import { optionsText } from "../../../../lib/products/variants";
 import { splitOrderDiscount } from "../../../../lib/finance";
 import { cashbackFromSnapshot } from "../../../../lib/cashback/cashback-rules";
 import { promoFromSnapshot } from "../../../../lib/promo/promo-rules";
+import { SCHEDULED_NOTE_PREFIX, formatDeliveryStart, scheduledStart } from "../../../../lib/orders/scheduled-orders";
+import { CancelScheduledButton } from "../../../../components/orders/CancelScheduledButton";
 
 /** A food plate's frozen contents ("Amala + Ewedu + Meat ×2"), or null for anything else. */
 function plateOf(details: unknown) {
@@ -53,9 +55,14 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   // No row: "Standard delivery". The fee always comes from the order itself.
   const delivery = describeOrderDelivery((await loadOrderDeliveryTiers(db, [order.id])).get(order.id));
 
+  // A pre-order: paid outside delivery hours and waiting for them. Until runners get it, the student may cancel it.
+  const bookedForLater = order.status === "PAYMENT_CONFIRMED" && order.statusHistory.some((entry) => entry.status === "PAYMENT_CONFIRMED" && entry.note?.startsWith(SCHEDULED_NOTE_PREFIX));
+  const startsAt = scheduledStart(order);
   const progress = orderProgress(order.status);
   const timeline = orderTimeline(order.statusHistory);
-  const nextStep = orderNextStep(order.status);
+  const nextStep = bookedForLater
+    ? `${startsAt ? `Delivery starts ${formatDeliveryStart(startsAt)}.` : "Delivery hours have started."} Then a verified campus runner accepts your order, and you’ll get a notification when they do.`
+    : orderNextStep(order.status);
   const supportHref = `/support?order=${encodeURIComponent(order.id)}`;
   const decisionNeeded = order.items.some((item) => item.sourcing.some((source) => source.status === "PRICE_PENDING"));
 
@@ -66,8 +73,9 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
 
         <header className="pk-card mt-2 p-5 sm:p-7">
           <p className="pk-eyebrow">Order {shortReference(order.id)} · {formatCampusTime(order.createdAt)}</p>
-          <h1 className="pk-page-title mt-2">{orderStatusLabel(order.status)}</h1>
-          <p className="pk-muted mt-2 max-w-2xl text-sm leading-6 sm:text-base">{orderStatusMessage(order.status, { total: order.total, runnerName: order.assignedRunner?.user.firstName })}</p>
+          <h1 className="pk-page-title mt-2">{bookedForLater ? "Scheduled" : orderStatusLabel(order.status)}</h1>
+          <p className="pk-muted mt-2 max-w-2xl text-sm leading-6 sm:text-base">{bookedForLater ? `Payment confirmed ✓ Your order is booked${startsAt ? ` for delivery from ${formatDeliveryStart(startsAt)}` : ""}. We deliver during delivery hours only.` : orderStatusMessage(order.status, { total: order.total, runnerName: order.assignedRunner?.user.firstName })}</p>
+          {bookedForLater && <CancelScheduledButton kind="order" id={order.id} />}
           {decisionNeeded && <p role="status" className="mt-3"><span className="pk-pill pk-pill-warning">Action needed: a price changed — choose below</span></p>}
           {!isFinalOrderStatus(order.status) && <PrintTrackingRefresher />}
 
@@ -125,7 +133,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
               <p className="pk-muted mt-1 text-xs">Every status change on this order, oldest first. Times are campus time.</p>
               <ol className="mt-4" aria-label="Order status history">{timeline.map((entry, index) => {
                 const latest = index === timeline.length - 1;
-                const description = orderEventDescription(entry.status);
+                const description = entry.status === "PAYMENT_CONFIRMED" && entry.note?.startsWith(SCHEDULED_NOTE_PREFIX) ? "Your payment was verified and the order was booked for delivery hours." : orderEventDescription(entry.status);
                 return (
                   <li key={entry.id} className="relative flex gap-3 pb-5 last:pb-0">
                     {!latest && <span className="absolute left-[11px] top-6 h-[calc(100%-1.25rem)] w-px bg-black/10" aria-hidden="true" />}

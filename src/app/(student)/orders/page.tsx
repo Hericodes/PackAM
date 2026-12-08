@@ -4,6 +4,7 @@ import { EmptyState } from "../../../components/ui/EmptyState";
 import { requireRole } from "../../../lib/auth-guard";
 import { db } from "../../../lib/db";
 import { UNPAID_PRINT_JOB_WHERE } from "../../../lib/printing/service";
+import { formatDeliveryStart, scheduledStart } from "../../../lib/orders/scheduled-orders";
 import { formatCampusTime, isFinalOrderStatus, orderProgress, orderStatusLabel, shortReference } from "../../../lib/student-copy";
 
 type OrderRow = {
@@ -11,22 +12,25 @@ type OrderRow = {
   status: string;
   total: number;
   createdAt: Date;
+  findingRunnerAt: Date | null;
   items: { productId: string; productName: string; quantity: number; variantId: string | null }[];
 };
 
 function OrderCard({ order, showReorder }: { order: OrderRow; showReorder: boolean }) {
   const summary = order.items.map((item) => `${item.productName} × ${item.quantity}`).join(", ");
   const progress = isFinalOrderStatus(order.status) ? null : orderProgress(order.status);
+  // A pre-order waiting for delivery hours.
+  const startsAt = scheduledStart(order);
   return (
     <li className="pk-card pk-card-interactive p-4 sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`pk-pill ${order.status === "DELIVERED" ? "pk-pill-success" : isFinalOrderStatus(order.status) ? "pk-pill-neutral" : ""}`}>{orderStatusLabel(order.status)}</span>
+            <span className={`pk-pill ${order.status === "DELIVERED" ? "pk-pill-success" : isFinalOrderStatus(order.status) ? "pk-pill-neutral" : ""}`}>{startsAt ? "Scheduled" : orderStatusLabel(order.status)}</span>
             <span className="pk-muted text-xs">Order {shortReference(order.id)}</span>
           </div>
           <p className="mt-3 line-clamp-2 text-sm font-bold leading-5">{summary}</p>
-          <p className="pk-muted mt-1 text-xs">{formatCampusTime(order.createdAt)}</p>
+          <p className="pk-muted mt-1 text-xs">{startsAt ? `Delivery from ${formatDeliveryStart(startsAt)}` : formatCampusTime(order.createdAt)}</p>
         </div>
         <strong className="shrink-0 whitespace-nowrap text-base font-black">₦{order.total.toLocaleString()}</strong>
       </div>
@@ -50,7 +54,7 @@ export default async function OrdersPage() {
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
       take: 50,
-      select: { id: true, status: true, total: true, createdAt: true, shopId: true, items: { select: { productId: true, productName: true, quantity: true, variantId: true } } },
+      select: { id: true, status: true, total: true, createdAt: true, findingRunnerAt: true, shopId: true, items: { select: { productId: true, productName: true, quantity: true, variantId: true } } },
     }),
     db.printJob.count({ where: { userId: session.user.id, NOT: UNPAID_PRINT_JOB_WHERE } }),
   ]);

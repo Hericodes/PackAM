@@ -6,6 +6,8 @@ import { getStudentPrintTracking } from "../../../../../lib/printing/service";
 import { printMissionReference } from "../../../../../lib/printing/runner-mission-policy";
 import { printStatusLabel, studentPrintProgress } from "../../../../../lib/printing/tracking-policy";
 import { formatCampusTime } from "../../../../../lib/student-copy";
+import { formatDeliveryStart, scheduledStart } from "../../../../../lib/orders/scheduled-orders";
+import { CancelScheduledButton } from "../../../../../components/orders/CancelScheduledButton";
 
 const money = (amount: number | null) => amount === null ? "—" : `₦${amount.toLocaleString()}`;
 
@@ -22,14 +24,23 @@ export default async function PrintJobTrackingPage({ params }: { params: Promise
   }
 
   const progress = studentPrintProgress(job.status, job.statusHistory.map((entry) => entry.status));
+  // A pre-order: paid outside delivery hours, waiting for them. Until a runner gets it, the student may cancel it.
+  const bookedForLater = job.status === "PAYMENT_CONFIRMED" && job.statusHistory.some((entry) => entry.scheduled);
+  const startsAt = scheduledStart(job);
   const pages = job.selectedPageCount ?? 0;
 
   return (
     <main className="min-h-screen px-4 py-7 sm:py-10">
       <div className="mx-auto max-w-xl">
         <p className="text-xs font-black uppercase tracking-[0.16em] text-black/45">PackAM Printing · {printMissionReference(job.id)}</p>
-        <h1 className="mt-2 text-3xl font-black tracking-tight">{progress.issue?.title ?? progress.steps.find((step) => step.state === "current")?.label ?? "Your prints don land! 🎉"}</h1>
+        <h1 className="mt-2 text-3xl font-black tracking-tight">{bookedForLater ? "Scheduled" : progress.issue?.title ?? progress.steps.find((step) => step.state === "current")?.label ?? "Your prints don land! 🎉"}</h1>
         {!progress.isTerminal && <PrintTrackingRefresher />}
+        {bookedForLater && (
+          <div role="status" className="mt-4 rounded-2xl bg-[#fff8df] p-4 text-sm leading-6">
+            <p>Payment confirmed ✓ Your print job is booked{startsAt ? ` for delivery from ${formatDeliveryStart(startsAt)}` : ""}. A runner picks it up when delivery hours start.</p>
+            <CancelScheduledButton kind="print" id={job.id} />
+          </div>
+        )}
 
         {progress.issue && (
           <p role="status" className="mt-4 rounded-2xl bg-[#fff8df] p-4 text-sm leading-6">{progress.issue.message}</p>

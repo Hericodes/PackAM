@@ -245,11 +245,49 @@ export function assertOrderingOpen(now: Date = new Date(), hours: OrderingHours 
   if (!status.open) throw new OrderingClosedError(hours, status);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Pre-orders (2026-12-09)
+//
+// The hours above are when runners deliver. Outside them, students can still pay for shop items and printing: the
+// order is booked ("scheduled") and runners get it when delivery opens (lib/orders/scheduled-release.ts). Food is
+// still taken only during delivery hours, while shops are open, because cooked food can't wait overnight.
+// Closed days (ordering-closures.ts) still take no orders at all. PREORDERS=off brings back the old rule (no
+// payments outside the hours) without a code change.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Whether shop items and printing can be paid for outside delivery hours. On unless PREORDERS is "off". */
+export function preordersEnabled(env: Record<string, string | undefined> = process.env) {
+  return env.PREORDERS?.trim().toLowerCase() !== "off";
+}
+
+/** When runners can start on an order paid at `now`: straight away during delivery hours, else the next opening. */
+export function deliveryStartAt(now: Date, hours: OrderingHours = DEFAULT_ORDERING_HOURS): Date {
+  const status = orderingStatus(now, hours);
+  return status.open ? now : status.opensAt;
+}
+
+/**
+ * Throws OrderingClosedError where no new payment may start for shop items or printing: on a closed day always;
+ * outside delivery hours only when pre-orders are switched off. Food uses assertOrderingOpen (delivery hours only).
+ */
+export function assertPreorderAllowed(now: Date = new Date(), hours: OrderingHours = orderingHoursFromEnv(), env: Record<string, string | undefined> = process.env) {
+  if (!preordersEnabled(env)) return assertOrderingOpen(now, hours);
+  if (!closureOn(hours, now)) return;
+  const status = orderingStatus(now, hours);
+  if (!status.open) throw new OrderingClosedError(hours, status);
+}
+
+/** "Monday at 8am" / "at 8am": when a pre-order paid at `now` starts being delivered, to finish a sentence. */
+export function deliveryStartPhrase(now: Date, hours: OrderingHours = DEFAULT_ORDERING_HOURS) {
+  const status = orderingStatus(now, hours);
+  return status.open ? "now" : openingPhrase(status, hours);
+}
+
 /** What a page hands its client components: the settings and the server's clock, so phones with a wrong clock agree. */
-export type OrderingClock = { hours: OrderingHours; serverNow: number };
+export type OrderingClock = { hours: OrderingHours; serverNow: number; /** Shop items and printing can be paid for outside delivery hours. */ preorders?: boolean };
 
 export function orderingClock(env: Record<string, string | undefined> = process.env, now: number = Date.now()): OrderingClock {
-  return { hours: orderingHoursFromEnv(env, now), serverNow: now };
+  return { hours: orderingHoursFromEnv(env, now), serverNow: now, preorders: preordersEnabled(env) };
 }
 
 /** The body every route returns for a refused payment, so checkout and printing handle it the same way. */

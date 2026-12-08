@@ -4,6 +4,7 @@ import { loadOrderDeliveryTiers, type OrderDeliveryTierRow } from "../../../../l
 import { HOLDS_URGENT_MISSION_MESSAGE, decideTierAcceptance, describeOrderDelivery, idleRunnerRuleApplies, isUrgentTier } from "../../../../lib/delivery-tiers";
 import { listActivePrintMissionsForAdmin, listRunnerPrintMissions } from "../../../../lib/printing/runner-service";
 import { offerCutoff } from "../../../../lib/orders/dispatch-policy";
+import { releaseScheduledWorkSoon } from "../../../../lib/orders/scheduled-release";
 import { getRunnerAcceptanceTimeoutMinutes } from "../../../../lib/orders/price-policy";
 
 /** The order's delivery speed for the board: "Standard delivery" when it has no tier row (paid before tiers). */
@@ -19,6 +20,8 @@ function deliveryView(row: OrderDeliveryTierRow | undefined) {
 export async function GET(request: Request) {
   const session = await auth();
   if (!session?.user || !["RUNNER", "ADMIN"].includes(session.user.role)) return Response.json({ error: "Runner access required." }, { status: 403 });
+  // Pre-orders whose delivery time has come reach the board even if the scheduler is late (at most once a minute).
+  await releaseScheduledWorkSoon();
   if (session.user.role === "ADMIN" && new URL(request.url).searchParams.get("view") === "all") {
     const assignments = await db.runnerAssignment.findMany({
       where: { orderId: { not: null }, status: { in: ["OFFERED", "ACCEPTED"] }, order: { status: { in: ["FINDING_RUNNER", "RUNNER_ASSIGNED", "SOURCING_PRODUCT", "OUT_FOR_DELIVERY"] } } },

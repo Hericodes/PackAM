@@ -66,11 +66,14 @@ test("completing a payment copies the speed from the snapshot only, before the o
   assert.match(record, /writeOrderDeliveryTierInTransaction\(tx, /, "written through the store, in a savepoint, with the transaction client");
 
   const created = complete.indexOf("tx.order.create");
-  const recorded = complete.indexOf("recordOrderDeliveryTier(tx, order.id, attempt.checkoutSnapshot, confirmedAt)");
+  const recorded = complete.indexOf("recordOrderDeliveryTier(tx, order.id, attempt.checkoutSnapshot, releaseAt)");
   assert.ok(created > 0 && recorded > created, "the row is written for the order just created");
   assert.ok(recorded < complete.indexOf("transitionOrderInTransaction(tx"), "before the order starts looking for a runner");
   assert.ok(recorded < complete.indexOf("offerFindingOrderToAvailableRunners(tx"), "before runners are offered the order");
-  assert.match(complete, /findingRunnerAt: confirmedAt/, "one clock for dispatch, escalation and the due time");
+  // One clock for dispatch, escalation and the due time: payment time, or for a pre-order when delivery opens.
+  assert.match(complete, /findingRunnerAt: releaseAt/, "one clock for dispatch, escalation and the due time");
+  assert.match(complete, /const releaseAt = snapshot\.shopId \|\| !preordersEnabled\(\) \? confirmedAt : deliveryStartAt\(confirmedAt, hours\)/, "food always goes out at once");
+  assert.match(complete, /if \(!scheduled\) await offerFindingOrderToAvailableRunners\(tx, order\.id\)/, "a pre-order isn't offered to runners before delivery opens");
   // The charged fee and total still come from the snapshot and the attempt, as before tiers.
   assert.match(complete, /deliveryFee: snapshot\.deliveryFee/);
   assert.match(complete, /total: attempt\.amount/);

@@ -28,6 +28,8 @@ export async function transitionPrintJobInTransaction(
     note: string;
     guard?: Prisma.PrintJobWhereInput;
     data?: Prisma.PrintJobUncheckedUpdateManyInput;
+    /** A different student message for this move (e.g. a pre-order booked for later, not "finding a runner"). */
+    studentMessage?: { title: string; message: string };
   },
 ) {
   const job = await tx.printJob.findUnique({
@@ -52,7 +54,7 @@ export async function transitionPrintJobInTransaction(
       actorId: input.actorId ?? null,
     },
   });
-  const event = events[input.toStatus];
+  const event = events[input.toStatus] && input.studentMessage ? { ...events[input.toStatus]!, ...input.studentMessage } : events[input.toStatus];
   if (event) {
     await createNotification(tx, {
       userId: job.userId,

@@ -9,6 +9,8 @@ import { printJobEnterFindingRunnerData } from "../orders/runner-offer-policy";
 import { validatePrintPaymentFinalization } from "./payment-snapshot";
 import { printMissionReference } from "./runner-mission-policy";
 import { transitionPrintJobInTransaction } from "./status";
+import { deliveryStartAt, deliveryStartPhrase, orderingHoursFromEnv, preordersEnabled } from "../ordering-hours";
+import { SCHEDULED_NOTE_PREFIX } from "../orders/scheduled-orders";
 
 type VerifiedPrintPayment = {
   transactionReference: string;
@@ -106,6 +108,20 @@ export async function completeVerifiedPrintPayment(verified: VerifiedPrintPaymen
       });
       if (claimed.count !== 1) throw new Error("Print payment attempt was already claimed.");
 
+      // Paid outside delivery hours: the job is booked (PAYMENT_CONFIRMED, findingRunnerAt = when delivery opens)
+      // and reaches runners then (orders/scheduled-release.ts).
+      const hours = orderingHoursFromEnv();
+      const releaseAt = preordersEnabled() ? deliveryStartAt(confirmedAt, hours) : confirmedAt;
+      if (releaseAt.getTime() > confirmedAt.getTime()) {
+        await transitionPrintJobInTransaction(tx, {
+          printJobId: job.id,
+          toStatus: "PAYMENT_CONFIRMED",
+          note: `${SCHEDULED_NOTE_PREFIX} delivery from ${releaseAt.toISOString()}. Payment verified.`,
+          data: printJobEnterFindingRunnerData(releaseAt),
+          studentMessage: { title: "Print job scheduled", message: `Payment confirmed 🎉 Your print job is booked. Delivery starts ${deliveryStartPhrase(confirmedAt, hours)}.` },
+        });
+        return { orderId: null, printJobId: job.id, alreadyProcessed: false };
+      }
       await transitionPrintJobInTransaction(tx, {
         printJobId: job.id,
         toStatus: "PAYMENT_CONFIRMED",

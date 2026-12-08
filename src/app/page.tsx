@@ -14,7 +14,7 @@ import { ACCOUNT_DELETED_COOKIE } from "../lib/account/deletion-policy";
 import { readHomeFeed, type HomeFeed, type HomeItem } from "../lib/home/home-feed";
 import { marketplaceHref } from "../lib/products/marketplace";
 import type { ProductCardData } from "../lib/products/card";
-import { orderingHoursFromEnv, orderingHoursLabel } from "../lib/ordering-hours";
+import { orderingHoursFromEnv, orderingHoursLabel, preordersEnabled } from "../lib/ordering-hours";
 
 // The home page's canonical address is the www domain, whichever host served it (metadataBase in the root layout).
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -22,7 +22,7 @@ export const metadata: Metadata = { alternates: { canonical: "/" } };
 const PROMISES: Array<{ icon: IconName; title: string; body: string }> = [
   { icon: "shop", title: "Pick", body: "Food from a campus shop, things from the store, or a document to print." },
   { icon: "card", title: "Pay", body: "See the full total, delivery included, before you pay." },
-  { icon: "truck", title: "Relax", body: "A runner brings it to you anywhere on OOU main campus." },
+  { icon: "truck", title: "Relax", body: "A runner brings it to you anywhere on OOU main campus, during delivery hours." },
 ];
 
 function productCard(product: ProductCardData) {
@@ -153,7 +153,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
               </li>
             ))}
           </ol>
-          <p className="mt-4 border-t border-black/[0.06] pt-3 text-xs font-semibold text-black/55">We take orders {hours}. Need something? WE PackAM.</p>
+          <p className="mt-4 border-t border-black/[0.06] pt-3 text-xs font-semibold text-black/55">{preordersEnabled() ? `We deliver ${hours}. Pre-order shop items and printing any time; food is taken during delivery hours.` : `We take orders ${hours}.`} Need something? WE PackAM.</p>
         </section>
       </main>
     </>

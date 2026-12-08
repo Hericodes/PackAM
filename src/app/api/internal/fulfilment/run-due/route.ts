@@ -2,6 +2,7 @@ import { runAccountHousekeeping } from "../../../../../lib/account/housekeeping"
 import { afterResponse } from "../../../../../lib/after-response";
 import { cronSecretConfigured, isAuthorizedCronRequest } from "../../../../../lib/cron-auth";
 import { expireUnclaimedRunnerOrders } from "../../../../../lib/orders/scheduled-work";
+import { releaseScheduledWork } from "../../../../../lib/orders/scheduled-release";
 import { expireUnclaimedPrintJobs } from "../../../../../lib/printing/fulfilment-recovery";
 import { consumeRateLimit } from "../../../../../lib/rate-limit";
 import { runManualTransferHousekeeping } from "../../../../../lib/payments/manual-transfer-store";
@@ -38,14 +39,16 @@ async function run(request: Request) {
     console.info(JSON.stringify({ event: "email_campaign_run", report }));
   });
   try {
+    // Pre-orders whose delivery time has come go to runners first, so this same pass can dispatch them.
+    const released = await releaseScheduledWork();
     const orders = await expireUnclaimedRunnerOrders();
     const printJobs = await expireUnclaimedPrintJobs();
     // Bank transfers: close unpaid checkouts past 30 minutes, remind admins of claims still waiting.
     const transfers = await runManualTransferHousekeeping();
-    const failed = orders.failed + printJobs.failed + transfers.failed;
-    console.info(JSON.stringify({ event: "fulfilment_dispatch_run", orders, printJobs, transfers }));
+    const failed = released.failed + orders.failed + printJobs.failed + transfers.failed;
+    console.info(JSON.stringify({ event: "fulfilment_dispatch_run", released, orders, printJobs, transfers }));
     // 500 when any mission failed, so the scheduler shows the run as failed; the next run retries it.
-    return Response.json({ orders, printJobs, transfers }, { status: failed ? 500 : 200 });
+    return Response.json({ released, orders, printJobs, transfers }, { status: failed ? 500 : 200 });
   } catch (error) {
     console.error("FULFILMENT SCHEDULE ERROR:", error instanceof Error ? error.name : "Unknown error");
     return Response.json({ error: "Unable to process due fulfilment tasks." }, { status: 500 });
