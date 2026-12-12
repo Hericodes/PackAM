@@ -113,7 +113,7 @@ export default async function AdminPaymentsPage() {
 
       <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
         <div><dt className="inline text-black/50">PackAM reference: </dt><dd className="inline break-all font-semibold">{payment.transactionReference ?? "—"}</dd></div>
-        <div><dt className="inline text-black/50">Provider: </dt><dd className="inline font-semibold">{providerName(payment.provider)}</dd></div>
+        <div><dt className="inline text-black/50">Provider: </dt><dd className="inline font-semibold">{providerName(payment.provider)}{payment.provider === "AVENZ" ? " via Avenz hub" : ""}</dd></div>
         <div><dt className="inline text-black/50">Provider checkout ref: </dt><dd className="inline break-all font-semibold">{payment.providerCheckoutReference ?? "not created"}</dd></div>
         <div><dt className="inline text-black/50">Provider transaction: </dt><dd className="inline break-all font-semibold">{payment.providerReference ?? "none recorded"}</dd></div>
         <div><dt className="inline text-black/50">Paid at (provider-confirmed): </dt><dd className="inline font-semibold">{payment.paidAt ? formatCampusTime(payment.paidAt) : "not confirmed"}</dd></div>
