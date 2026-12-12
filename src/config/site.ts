@@ -10,6 +10,18 @@ export const siteConfig = {
    */
   url: "https://www.packam.app",
 
+  /**
+   * The company behind PackAM, shown in the site footer. Payments are taken by Avenz Lab, so its legal pages
+   * (on the Avenz Lab site) are PackAM's terms, privacy and refund policy. Change `siteUrl` when Avenz Lab moves
+   * to its own domain.
+   */
+  company: {
+    name: "Avenz Lab",
+    registration: "CAC BN 9905110",
+    address: "25 Aiyegbami, Isara, Ogun State, Nigeria",
+    siteUrl: "https://avenzlab-production.up.railway.app",
+  },
+
   brand: {
     colors: {
       yellow: "#FEB80A",
