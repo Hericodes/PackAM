@@ -51,6 +51,30 @@ export class PaystackProviderUnavailableError extends Error {
   }
 }
 
+/** The Avenz payment hub's record disagrees with the attempt (reference, amount, currency or Avenz reference). */
+export class AvenzVerificationMismatchError extends ProviderVerificationMismatchError {
+  constructor(message: string) {
+    super(message);
+    this.name = "AvenzVerificationMismatchError";
+  }
+}
+
+/** Avenz hub settings are missing, malformed, or a live key is set before live payments are approved. */
+export class AvenzConfigurationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AvenzConfigurationError";
+  }
+}
+
+/** The Avenz hub could not be reached, timed out, or returned an unusable response. Safe to retry. */
+export class AvenzProviderUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AvenzProviderUnavailableError";
+  }
+}
+
 /** OPay credentials or environment are missing or invalid. Operational, not a payment problem. */
 export class OpayConfigurationError extends Error {
   constructor(message: string) {

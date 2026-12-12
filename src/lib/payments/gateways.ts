@@ -4,9 +4,12 @@ import { PaymentProvider } from "@prisma/client";
 import { completeVerifiedPayment, failPendingPayment, markPaymentNeedsReview } from "./payment-lifecycle";
 import { consolePaymentLogger, type VerificationDeps } from "./opay-verification";
 import { paystackRecordRules } from "./paystack-verification";
+import { avenzRecordRules } from "./avenz-verification";
 import { activeCheckoutProvider, activePrintCheckoutProvider, isSupportedProvider, type SupportedProvider } from "./provider-selection";
 import { createCashierPayment, queryPaymentStatus } from "./providers/opay";
 import { initializePaystackTransaction, queryPaystackTransaction } from "./providers/paystack";
+import { avenzConfig, createAvenzPayment, queryAvenzPayment } from "./providers/avenz";
+import type { AvenzPayment } from "./providers/avenz-core";
 
 /** The trusted OPay verification used by status checks, webhooks, cancellation and admin review. */
 export const opayStatusDeps: VerificationDeps = {
@@ -23,6 +26,19 @@ export const paystackStatusDeps: VerificationDeps = {
   ...(paystackRecordRules as Pick<VerificationDeps, "verifyTransaction" | "provider">),
   queryStatus: queryPaystackTransaction,
   complete: (verified) => completeVerifiedPayment({ ...verified, provider: PaymentProvider.PAYSTACK, status: "SUCCESS" }),
+  fail: failPendingPayment,
+  markReview: markPaymentNeedsReview,
+  log: consolePaymentLogger,
+};
+
+/**
+ * The Avenz payment hub (Avenz Lab's own service in front of OPay): the hub's payment API record, Avenz's record
+ * rules. The hub has already verified the payment with OPay; PackAM still re-fetches it rather than trust a webhook.
+ */
+export const avenzStatusDeps: VerificationDeps = {
+  ...(avenzRecordRules(() => avenzConfig().productId) as Pick<VerificationDeps, "verifyTransaction" | "provider">),
+  queryStatus: queryAvenzPayment as (reference: string) => Promise<AvenzPayment>,
+  complete: (verified) => completeVerifiedPayment({ ...verified, provider: PaymentProvider.AVENZ, status: "SUCCESS" }),
   fail: failPendingPayment,
   markReview: markPaymentNeedsReview,
   log: consolePaymentLogger,
@@ -48,6 +64,7 @@ export function verificationDepsFor(provider: string): VerificationDeps {
   if (provider === "MANUAL") return manualStatusDeps;
   if (provider === "PAYSTACK") return paystackStatusDeps;
   if (provider === "OPAY") return opayStatusDeps;
+  if (provider === "AVENZ") return avenzStatusDeps;
   throw new Error(`Payment provider ${provider} is not supported for verification.`);
 }
 
@@ -68,7 +85,7 @@ export type CheckoutInput = {
   customer: { id: string; name: string; email: string; phone?: string };
   /** Where the student lands afterwards, e.g. /checkout/payment-result. */
   returnPath: string;
-  /** Extra query PackAM needs on return for OPay; Paystack appends ?reference= itself. */
+  /** Extra query PackAM needs on return for OPay and Avenz; Paystack appends ?reference= itself. */
   returnQuery?: Record<string, string>;
   baseUrl: URL;
   metadata: Record<string, string>;
@@ -91,6 +108,19 @@ export async function createHostedCheckout(provider: string, input: CheckoutInpu
   }
   const returnUrl = new URL(input.returnPath, input.baseUrl);
   for (const [key, value] of Object.entries(input.returnQuery ?? {})) returnUrl.searchParams.set(key, value);
+  if (provider === "AVENZ") {
+    // The hub adds avenz_ref, product_ref and status to these links; PackAM ignores them and asks the hub instead.
+    // Both links must be on an address registered for PackAM in the hub (its website or redirect URLs).
+    return createAvenzPayment({
+      reference: input.reference,
+      amount: input.amount,
+      description: input.description,
+      customer: input.customer,
+      successUrl: returnUrl.toString(),
+      cancelUrl: returnUrl.toString(),
+      metadata: { ...input.metadata, customerId: input.customer.id },
+    });
+  }
   const result = await createCashierPayment({
     reference: input.reference,
     amount: input.amount,

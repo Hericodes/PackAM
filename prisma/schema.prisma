@@ -130,6 +130,7 @@ enum PaymentProvider {
   OPAY
   MANUAL
   OTHER
+  AVENZ
 }
 
 enum RunnerAssignmentStatus {
