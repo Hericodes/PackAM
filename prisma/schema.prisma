@@ -178,10 +178,20 @@ enum ProductRequestStatus {
   AVAILABLE
   UNAVAILABLE
   CANCELLED
-  /// Custom order: PackAM set a price (quotedUnitPrice) the student can pay until quoteExpiresAt.
+  /// Custom order: PackAM priced the items it found (ProductRequestItem); the student can pay until quoteExpiresAt.
   QUOTED
   /// Custom order: paid; orderId is the order it became.
   ORDERED
+}
+
+/// One item of a custom order, as PackAM answered it.
+enum CustomOrderItemStatus {
+  /// Not answered yet.
+  PENDING
+  /// Found: unitPrice is set and the item is paid for with the order.
+  FOUND
+  /// PackAM couldn't get it: left out of the payment.
+  NOT_FOUND
 }
 
 enum RefundStatus {
@@ -450,6 +460,7 @@ model Product {
   options     ProductOption[]
   variants    ProductVariant[]
   requests    ProductRequest[]
+  customOrderItems ProductRequestItem[]
 
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
@@ -1116,8 +1127,8 @@ model ProductRequest {
 
   status      ProductRequestStatus @default(PENDING)
 
-  /// Custom order price, in whole naira per unit, set by an admin (status QUOTED). The student pays this times
-  /// quantity plus the delivery fee of the speed they choose. productId then points at the hidden product made for it.
+  /// Legacy, from single-item custom orders: each item now carries its own price (ProductRequestItem.unitPrice).
+  /// requestedName, quantity and variant summarise the items for older screens and notifications.
   quotedUnitPrice Int?
   /// Shown to the student with the price (e.g. which brand was found).
   quoteNote       String?
@@ -1130,12 +1141,39 @@ model ProductRequest {
   user        User                @relation(fields: [userId], references: [id])
   product     Product?            @relation(fields: [productId], references: [id])
   order       Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  items       ProductRequestItem[]
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([userId])
   @@index([status])
+}
+
+/// An item in a custom order: what the student asked for and, once priced, PackAM's answer. A found item is paid
+/// through its own hidden product (productId), so each becomes its own line on the order.
+model ProductRequestItem {
+  id        String                @id @default(cuid())
+  requestId String
+  /// Order the student listed them in, from 0.
+  position  Int
+  name      String
+  /// Size, brand, colour…
+  details   String?
+  quantity  Int                   @default(1)
+  status    CustomOrderItemStatus @default(PENDING)
+  /// Whole naira per unit, when FOUND.
+  unitPrice Int?
+  productId String?
+
+  request   ProductRequest        @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  product   Product?              @relation(fields: [productId], references: [id])
+
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+
+  @@unique([requestId, position])
+  @@index([productId])
 }
 
 
