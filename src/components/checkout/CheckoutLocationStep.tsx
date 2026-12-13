@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PRECISE_FIX, requestPosition, requestPositionWithFallback } from "../../lib/geolocation";
-import { canRetryLiveLocation, gpsFailureMessage, type LiveLocationFailure } from "../../lib/checkout-location-step";
-import { mapsLink, type Coordinates } from "../../lib/delivery-location";
-import { judgeLiveFix, outsideServiceAreaMessage } from "../../lib/service-area";
+import { canRetryLiveLocation, gpsFailureMessage, manualEntryIntro, type LiveLocationFailure, type ManualEntrySource } from "../../lib/checkout-location-step";
+import type { Coordinates } from "../../lib/delivery-location";
+import { judgeLiveFix } from "../../lib/service-area";
 import { SERVICE_AREA } from "../../config/service-area";
 import { Icon } from "../ui/Icon";
 import { LocationForm } from "./LocationForm";
+import { OffCampusDialog } from "./OffCampusDialog";
 import { hasPin, type DeliveryLocation } from "./LocationSelector";
 
 type Props = {
@@ -25,18 +26,19 @@ type Live =
   | { status: "locating"; precise: boolean }
   /** On campus: the student adds their exact spot. */
   | { status: "found"; coordinates: Coordinates; accuracy: number | null }
-  /** A reliable fix off campus: refused, no typing option. */
+  /** A reliable fix off campus: a pop-up asks whether to continue by typing the location. */
   | { status: "outside"; coordinates: Coordinates; accuracy: number | null }
   /** Live location didn't work: retry, or type the location. */
   | { status: "failed"; reason: LiveLocationFailure }
-  /** Typing the location by hand, reachable only from "failed". */
-  | { status: "manual"; reason: LiveLocationFailure };
+  /** Typing the location by hand: after live location failed, or after choosing to continue while off campus. */
+  | { status: "manual"; from: ManualEntrySource };
 
 const backLink = "inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-black/60 hover:text-black";
 
 /**
- * Where to deliver: the phone's live location, checked against OOU main campus. Typing a location is
- * offered only when live location fails. Used by shop and food checkout and by printing.
+ * Where to deliver: the phone's live location, checked against OOU main campus. Typing a location is offered when
+ * live location fails, or when the phone is off campus and the student chooses to continue. Used by shop and food
+ * checkout and by printing.
  */
 export function CheckoutLocationStep({ confirmed, onConfirm, onChange, onContinue }: Props) {
   const [live, setLive] = useState<Live>({ status: "idle" });
@@ -106,35 +108,23 @@ export function CheckoutLocationStep({ confirmed, onConfirm, onChange, onContinu
     );
   }
 
-  // ---------------------------------------------------------------- typed by hand (live location failed)
+  // ---------------------------------------------------------------- typed by hand
   if (live.status === "manual") {
-    const failedReason = live.reason;
+    const from = live.from;
+    // Back returns to where typing was chosen: the failure message, or the start when the phone was off campus.
+    const back = () => setLive(from === "outside" ? { status: "idle" } : { status: "failed", reason: from });
     return (
       <div>
-        <button type="button" onClick={() => setLive({ status: "failed", reason: failedReason })} className={backLink}><Icon name="arrowLeft" className="h-4 w-4" /> Back</button>
+        <button type="button" onClick={back} className={backLink}><Icon name="arrowLeft" className="h-4 w-4" /> Back</button>
         <LocationForm
           confirmOnCampus
-          title="Enter your location on campus"
-          intro={`We couldn’t get your live location, so type where you are on ${SERVICE_AREA.placeLabel}: hostel and room, faculty building, gate or a landmark.`}
+          title={from === "outside" ? "Enter your delivery location" : "Enter your location on campus"}
+          intro={manualEntryIntro(from)}
           submitLabel="Use this location"
           cancelLabel="Back"
           onSaved={onConfirm}
-          onCancel={() => setLive({ status: "failed", reason: failedReason })}
+          onCancel={back}
         />
-      </div>
-    );
-  }
-
-  // ---------------------------------------------------------------- off campus
-  if (live.status === "outside") {
-    return (
-      <div role="alert" className="rounded-2xl border border-[#c92d24]/20 bg-[#ffe9e7] p-4">
-        <p className="font-black text-[#a3241c]">You’re outside campus</p>
-        <p className="mt-1 text-sm leading-6 text-black/75">{outsideServiceAreaMessage(live.coordinates)} When you’re on campus, try again.</p>
-        <a href={mapsLink(live.coordinates)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-9 items-center gap-1 text-xs font-bold underline underline-offset-2">See where your phone put you <Icon name="arrowRight" className="h-3 w-3" /></a>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <button type="button" onClick={() => void locate(true)} className="pk-btn pk-btn-primary">Try again</button>
-        </div>
       </div>
     );
   }
@@ -147,7 +137,7 @@ export function CheckoutLocationStep({ confirmed, onConfirm, onChange, onContinu
         <p role="alert" className="text-sm font-semibold leading-6 text-[#6b4700]">{gpsFailureMessage(failedReason)}</p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           {canRetryLiveLocation(failedReason) && <button type="button" onClick={() => void locate(failedReason === "imprecise")} className="pk-btn pk-btn-primary">Try again</button>}
-          <button type="button" onClick={() => setLive({ status: "manual", reason: failedReason })} className={`pk-btn ${canRetryLiveLocation(failedReason) ? "pk-btn-secondary" : "pk-btn-primary"}`}>Enter my location manually</button>
+          <button type="button" onClick={() => setLive({ status: "manual", from: failedReason })} className={`pk-btn ${canRetryLiveLocation(failedReason) ? "pk-btn-secondary" : "pk-btn-primary"}`}>Enter my location manually</button>
         </div>
       </div>
     );
@@ -164,8 +154,16 @@ export function CheckoutLocationStep({ confirmed, onConfirm, onChange, onContinu
     );
   }
 
-  // ---------------------------------------------------------------- start: live location
+  // ---------------------------------------------------------------- start: live location (and the off-campus pop-up over it)
   return (
+    <>
+    {live.status === "outside" && (
+      <OffCampusDialog
+        coordinates={live.coordinates}
+        onContinue={() => setLive({ status: "manual", from: "outside" })}
+        onCancel={reset}
+      />
+    )}
     <div className="rounded-2xl border border-black/10 bg-white p-4">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fff4c7] text-[#875a00]"><Icon name="mapPin" className="h-5 w-5" /></span>
@@ -177,5 +175,6 @@ export function CheckoutLocationStep({ confirmed, onConfirm, onChange, onContinu
       <button type="button" onClick={() => void locate(false)} className="pk-btn pk-btn-primary pk-btn-lg mt-4 w-full"><Icon name="mapPin" className="h-[18px] w-[18px]" /> Use my live location</button>
       <p className="mt-2 text-xs leading-5 text-black/55">Your browser asks first. We read your position once and save it only with this delivery. We don’t track you.</p>
     </div>
+    </>
   );
 }
