@@ -32,8 +32,9 @@ import { queueOrderUpdateEmail } from "../email/campaign-store";
 import { SCHEDULED_NOTE_PREFIX } from "../orders/scheduled-orders";
 import { assertOrdersAccepted } from "../site-status/site-status";
 import { assertDeliverableLocation } from "../service-area";
-import { CustomOrderError, customOrderProductSlug } from "../custom-orders/custom-order-store";
-import { customOrderItemName, quoteState } from "../custom-orders/custom-order-rules";
+import { CustomOrderError, customOrderItemProductSlug } from "../custom-orders/custom-order-store";
+import { CUSTOM_ORDER_CATEGORY } from "../products/catalogue";
+import { customOrderItemName, MAX_CUSTOM_ORDER_ITEMS, quoteState } from "../custom-orders/custom-order-rules";
 import { PROMO_MESSAGES, PromoCodeRejectedError, normalizePromoCode, promoFromSnapshot, snapshotHasPromo, snapshotPromoCode, type SnapshotPromo } from "../promo/promo-rules";
 import { recordPromoRedemption, resolveCheckoutPromo } from "../promo/promo-store";
 import { parseCartSection, type CartSection } from "../food/cart-context";
@@ -351,8 +352,8 @@ export async function createPaymentAttempt(
 }
 
 /**
- * Creates a PENDING attempt for a priced custom order (src/lib/custom-orders): the quoted price per unit times the
- * quantity, plus the chosen speed's current fee. No cart is read or changed, and no promo code or cashback applies.
+ * Creates a PENDING attempt for a priced custom order (src/lib/custom-orders): every item PackAM found, at its price
+ * per unit times its quantity, plus the chosen speed's current fee (items not found are left out). No cart is read or changed, and no promo code or cashback applies.
  * The same checks as cart checkout: orders accepted, active student, delivery hours (custom orders can be pre-ordered
  * like shop items, Cruise Mode only), a saved location on campus, a speed on sale, and never a total the student
  * hasn't seen. The price must still be payable (QUOTED and not expired) when the attempt is created.
@@ -403,16 +404,36 @@ export async function createCustomOrderPaymentAttempt(
       const now = new Date();
       const request = await tx.productRequest.findFirst({
         where: { id: input.requestId, userId: student.id },
-        select: { id: true, status: true, quantity: true, quotedUnitPrice: true, quoteExpiresAt: true, productId: true, requestedName: true, variant: true },
+        select: {
+          id: true,
+          status: true,
+          quoteExpiresAt: true,
+          items: { orderBy: { position: "asc" }, select: { id: true, name: true, details: true, quantity: true, status: true, unitPrice: true, productId: true } },
+        },
       });
       if (!request) throw new CustomOrderError("Custom order not found.", 404);
       const quote = quoteState(request, now);
       if (quote.kind === "expired") throw new CustomOrderError("This price has expired. Ask for a new price, then pay.");
-      if (quote.kind !== "payable" || !request.productId) throw new CustomOrderError("This custom order can’t be paid for right now.");
-      if (!Number.isInteger(request.quantity) || request.quantity < 1 || request.quantity > 99) throw new CustomOrderError("This custom order has an invalid quantity.");
-      // The hidden product made for this request, at the quoted price: anything else is refused.
-      const product = await tx.product.findFirst({ where: { id: request.productId, slug: customOrderProductSlug(request.id) }, select: { id: true, customerPrice: true } });
-      if (!product || product.customerPrice !== quote.unitPrice) throw new CustomOrderError("This custom order’s price is being updated. Refresh and try again.");
+      if (quote.kind !== "payable") throw new CustomOrderError("This custom order can’t be paid for right now.");
+      if (quote.found.length > MAX_CUSTOM_ORDER_ITEMS || quote.found.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99)) {
+        throw new CustomOrderError("This custom order has an invalid quantity.");
+      }
+      // Each found item is paid through its own hidden product, at its quoted price: anything else is refused. Older
+      // one-item orders kept the product they were priced with, which is in the same hidden category.
+      const productIds = request.items.filter((item) => item.status === "FOUND").map((item) => item.productId);
+      if (productIds.some((id) => !id)) throw new CustomOrderError("This custom order’s price is being updated. Refresh and try again.");
+      const products = await tx.product.findMany({
+        where: { id: { in: productIds as string[] }, status: "INACTIVE", category: { slug: CUSTOM_ORDER_CATEGORY.slug } },
+        select: { id: true, slug: true, customerPrice: true },
+      });
+      const productFor = new Map(products.map((product) => [product.id, product]));
+      const lines = quote.found.map((item) => {
+        const row = request.items.find((candidate) => candidate.id === item.id)!;
+        const product = row.productId ? productFor.get(row.productId) : undefined;
+        if (!product || product.customerPrice !== item.unitPrice) throw new CustomOrderError("This custom order’s price is being updated. Refresh and try again.");
+        if (product.slug !== customOrderItemProductSlug(item.id) && product.slug !== `custom-order-${request.id}`) throw new CustomOrderError("This custom order’s price is being updated. Refresh and try again.");
+        return { item, productId: product.id, productName: customOrderItemName(item), cartItemId: `custom:${request.id}:${item.id}` };
+      });
 
       // Like shop items: during delivery hours, or as a pre-order (Cruise Mode only) when pre-orders are on.
       const hours = orderingHoursFromEnv();
@@ -432,8 +453,7 @@ export async function createCustomOrderPaymentAttempt(
       const deliveryFee = speed.fee;
 
       const placeholder = `custom:${request.id}`;
-      const productName = customOrderItemName(request);
-      const items: SnapshotItem[] = [{ cartItemId: placeholder, productId: product.id, productName, unitPrice: quote.unitPrice, quantity: request.quantity, totalPrice: quote.itemsTotal }];
+      const items: SnapshotItem[] = lines.map((line) => ({ cartItemId: line.cartItemId, productId: line.productId, productName: line.productName, unitPrice: line.item.unitPrice, quantity: line.item.quantity, totalPrice: line.item.total }));
       const subtotal = quote.itemsTotal;
       const amount = subtotal + deliveryFee;
       if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("The checkout amount is invalid.");
@@ -448,7 +468,7 @@ export async function createCustomOrderPaymentAttempt(
           deliveryTierLabel: speed.label,
           deliveryEtaMinMinutes: speed.etaMinMinutes,
           deliveryEtaMaxMinutes: speed.etaMaxMinutes,
-          lines: [{ cartItemId: placeholder, name: productName, quantity: request.quantity, unitPrice: quote.unitPrice, total: subtotal }],
+          lines: lines.map((line) => ({ cartItemId: line.cartItemId, name: line.productName, quantity: line.item.quantity, unitPrice: line.item.unitPrice, total: line.item.total })),
         });
       }
 
@@ -580,7 +600,7 @@ function parseSnapshot(value: Prisma.JsonValue | null): CheckoutSnapshot {
   if (cashback === null || (promo?.discount ?? 0) + cashback > subtotal) {
     throw new PaymentFinalizationMismatchError("Payment attempt contains an invalid cashback amount.");
   }
-  if (raw.customOrderId !== undefined && (typeof raw.customOrderId !== "string" || !raw.customOrderId || items.length !== 1)) {
+  if (raw.customOrderId !== undefined && (typeof raw.customOrderId !== "string" || !raw.customOrderId || items.length > MAX_CUSTOM_ORDER_ITEMS)) {
     throw new PaymentFinalizationMismatchError("Payment attempt contains an invalid custom order.");
   }
 

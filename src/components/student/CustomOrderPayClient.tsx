@@ -9,10 +9,11 @@ import { DELIVERY_TIER_LABELS, checkoutDeliveryFee, parseDeliveryTier, type Deli
 import { deliveryTierProblem, initialDeliveryTier, paymentAttemptStorageKey } from "../../lib/checkout-delivery-step";
 import { closureOn, openingPhrase, orderingHoursLabel, type OrderingClock } from "../../lib/ordering-hours";
 import { useOrderingStatus } from "../ordering/useOrderingStatus";
-import { naira } from "../../lib/custom-orders/custom-order-rules";
+import { naira, timeLeftLabel, type PricedItem, type UnpricedItem } from "../../lib/custom-orders/custom-order-rules";
+import { Icon } from "../ui/Icon";
 
 type CustomOrderPayClientProps = {
-  request: { id: string; name: string; quantity: number; note: string | null; unitPrice: number; itemsTotal: number; expiresAt: string };
+  request: { id: string; note: string | null; found: PricedItem[]; notFound: UnpricedItem[]; itemsTotal: number; expiresAt: string };
   tiers: DeliveryTierQuote[];
   ordering: OrderingClock;
   providerName: string;
@@ -22,7 +23,7 @@ type CustomOrderPayClientProps = {
 const expiryLabel = (iso: string) => new Date(iso).toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * Paying for a priced custom order. The item price is fixed by the quote; the student picks where and how fast, and
+ * Paying for a priced custom order. The items' prices are fixed by the quote; the student picks where and how fast, and
  * the total is the item price plus that speed's fee. The server prices everything again and never charges a total
  * the student didn't see.
  */
@@ -67,7 +68,7 @@ export function CustomOrderPayClient({ request, tiers: quotedTiers, ordering: or
     if (busy) return;
     setBusy(true);
     // One key per exact terms (place, instructions, speed, fee and total), so a changed choice starts a new attempt.
-    const storageKey = paymentAttemptStorageKey({ locationId: location.id, instructions, items: [{ id: `custom:${request.id}`, quantity: request.quantity }], tier, deliveryFee, total });
+    const storageKey = paymentAttemptStorageKey({ locationId: location.id, instructions, items: request.found.map((item) => ({ id: `custom:${request.id}:${item.id}`, quantity: item.quantity })), tier, deliveryFee, total });
     try {
       let idempotencyKey = window.sessionStorage.getItem(storageKey);
       if (!idempotencyKey) {
@@ -123,16 +124,41 @@ export function CustomOrderPayClient({ request, tiers: quotedTiers, ordering: or
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
       <div className="grid gap-5">
         <section className="pk-card p-4 sm:p-6" aria-labelledby="custom-item-heading">
-          <h2 id="custom-item-heading" className="text-lg font-black">Your item</h2>
-          <div className="mt-3 flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="break-words font-bold">{request.name}</p>
-              <p className="text-sm text-black/60">{request.quantity} × {naira(request.unitPrice)}</p>
-            </div>
-            <p className="shrink-0 font-black">{naira(request.itemsTotal)}</p>
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="custom-item-heading" className="text-lg font-black">{request.found.length === 1 ? "Your item" : `Your ${request.found.length} items`}</h2>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#fff8df] px-2.5 py-1 text-xs font-bold text-[#6b4700]" title={`Price holds until ${expiryLabel(request.expiresAt)}`}>
+              <Icon name="clock" className="h-3.5 w-3.5" /> {timeLeftLabel(new Date(request.expiresAt))}
+            </span>
           </div>
-          {request.note && <p className="mt-3 break-words rounded-xl bg-black/[0.04] px-3 py-2 text-sm leading-6 text-black/75">{request.note}</p>}
-          <p className="mt-3 text-xs text-black/60">This price holds until {expiryLabel(request.expiresAt)}.</p>
+          <ul className="mt-3 divide-y divide-black/[0.06]">
+            {request.found.map((item) => (
+              <li key={item.id} className="flex items-start gap-3 py-2.5">
+                <span className="mt-0.5 flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md bg-black px-1 text-[0.7rem] font-black text-white tabular-nums">{item.quantity}×</span>
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-sm font-bold">{item.name}</p>
+                  {item.details && <p className="break-words text-xs text-black/55">{item.details}</p>}
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-black">{naira(item.total)}</p>
+                  {item.quantity > 1 && <p className="text-[0.7rem] text-black/50">{naira(item.unitPrice)} each</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {request.notFound.length > 0 && (
+            <div className="mt-2 rounded-xl bg-black/[0.03] px-3 py-2.5">
+              <p className="text-xs font-black text-black/55">We couldn’t find {request.notFound.length === 1 ? "this one" : "these"}, so {request.notFound.length === 1 ? "it isn’t" : "they aren’t"} included:</p>
+              <ul className="mt-1 text-xs text-black/45">
+                {request.notFound.map((item) => <li key={item.id} className="line-through decoration-black/25">{item.quantity}× {item.name}{item.details ? ` (${item.details})` : ""}</li>)}
+              </ul>
+            </div>
+          )}
+          {request.note && (
+            <p className="mt-3 flex gap-2 break-words rounded-2xl rounded-tl-md bg-[#241600] px-3.5 py-2.5 text-sm leading-6 text-white">
+              <span aria-hidden="true">💬</span>
+              <span><span className="font-black text-[#feb80a]">PackAM:</span> {request.note}</span>
+            </p>
+          )}
         </section>
 
         <section id="custom-delivery" tabIndex={-1} aria-labelledby="custom-delivery-heading" className="pk-card scroll-mt-24 p-4 outline-none focus-visible:ring-2 focus-visible:ring-black sm:p-6">
@@ -172,7 +198,7 @@ export function CustomOrderPayClient({ request, tiers: quotedTiers, ordering: or
       <aside className="pk-card grid gap-4 p-4 sm:p-6 lg:sticky lg:top-24" aria-labelledby="custom-total-heading">
         <h2 id="custom-total-heading" className="text-lg font-black">Total</h2>
         <dl className="grid gap-2 text-sm">
-          <div className="flex justify-between gap-3"><dt className="text-black/65">Item{request.quantity > 1 ? "s" : ""}</dt><dd className="font-bold">{naira(request.itemsTotal)}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-black/65">{request.found.length === 1 ? "Item" : `Items (${request.found.length})`}</dt><dd className="font-bold">{naira(request.itemsTotal)}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-black/65">Delivery{selectedQuote?.available ? ` · ${selectedQuote.label}` : ""}</dt><dd className="font-bold">{deliveryProblem ? (tiers.some((quote) => quote.available) ? "Choose a speed" : "Not available") : naira(deliveryFee)}</dd></div>
           <div className="flex justify-between gap-3 border-t border-black/10 pt-3 text-base"><dt className="font-black">You pay</dt><dd className="font-black">{naira(total)}</dd></div>
         </dl>
