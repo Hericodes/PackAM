@@ -13,7 +13,7 @@ const SHORTCUTS = [
   { href: "/orders", icon: "📦", label: "Orders", body: "Track and reorder" },
   { href: "/printing", icon: "🖨️", label: "Print jobs", body: "Upload and track printing" },
   { href: "/saved", icon: "♡", label: "Saved items", body: "Kept on this device" },
-  { href: "/product-requests", icon: "🙏", label: "Requests", body: "Items you asked us to find" },
+  { href: "/product-requests", icon: "🙏", label: "Custom orders", body: "Things not in the marketplace, priced for you" },
   { href: "/notifications", icon: "🔔", label: "Notifications", body: "Every update in one place" },
   { href: "/support", icon: "💬", label: "Help & support", body: "Talk to the PackAM team" },
 ];

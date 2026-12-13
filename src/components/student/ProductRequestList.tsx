@@ -3,14 +3,31 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { looksLikeFood } from "../../lib/food/food-intent";
+import { customOrderStatusCopy, naira, quoteState } from "../../lib/custom-orders/custom-order-rules";
 
-type ProductRequest = { id: string; requestedName: string; quantity: number; variant: string | null; description: string | null; status: string; createdAt: string; product: { id: string; name: string } | null };
-const statusCopy: Record<string, string> = { PENDING: "Request received.", CHECKING: "We’re checking around for it 👀", AVAILABLE: "Found it!", UNAVAILABLE: "We couldn’t find that one this time.", CANCELLED: "Request cancelled." };
+type ProductRequest = {
+  id: string; requestedName: string; quantity: number; variant: string | null; description: string | null; status: string; createdAt: string;
+  quotedUnitPrice?: number | null; quoteNote?: string | null; quoteExpiresAt?: string | null; orderId?: string | null;
+  product: { id: string; name: string; status?: string } | null;
+};
+
+const quoteOf = (item: ProductRequest) => quoteState({ status: item.status, quantity: item.quantity, quotedUnitPrice: item.quotedUnitPrice ?? null, quoteExpiresAt: item.quoteExpiresAt ? new Date(item.quoteExpiresAt) : null });
+const expiryLabel = (date: Date) => date.toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit" });
 
 export function ProductRequestList({ initialProductName = "" }: { initialProductName?: string }) {
   const [requests, setRequests] = useState<ProductRequest[]>([]);
   const [productName, setProductName] = useState(initialProductName); const [quantity, setQuantity] = useState(1); const [variant, setVariant] = useState(""); const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [success, setSuccess] = useState("");
+  const [requoting, setRequoting] = useState(""); const [listError, setListError] = useState("");
+  async function askForNewPrice(id: string) {
+    setRequoting(id); setListError("");
+    try {
+      const response = await fetch(`/api/product-requests/${id}/requote`, { method: "POST" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "We couldn’t ask for a new price.");
+      setRequests((current) => current.map((item) => item.id === id ? { ...item, status: "CHECKING", quotedUnitPrice: null, quoteNote: null, quoteExpiresAt: null } : item));
+    } catch (e) { setListError(e instanceof Error ? e.message : "We couldn’t ask for a new price."); } finally { setRequoting(""); }
+  }
   // Food isn't requested: it's ordered from a campus food shop. A food-sounding request points there first; the
   // student can still send it when it isn't cooked food.
   const [notFood, setNotFood] = useState(false);
@@ -30,7 +47,7 @@ export function ProductRequestList({ initialProductName = "" }: { initialProduct
       const response = await fetch("/api/product-requests", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ productName, quantity, variant, note }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || "We couldn’t send that request.");
       setRequests((current) => [{ ...data.request, quantity, variant: variant || null, description: note || null, product: null }, ...current]);
-      setProductName(""); setQuantity(1); setVariant(""); setNote(""); setNotFood(false); setSuccess("Got it. We’ll check around 👀");
+      setProductName(""); setQuantity(1); setVariant(""); setNote(""); setNotFood(false); setSuccess("Got it. We’ll find it and send you a price 👀");
     } catch (e) { setError(e instanceof Error ? e.message : "We couldn’t send that request."); } finally { setBusy(false); }
   }
   return (
@@ -39,9 +56,9 @@ export function ProductRequestList({ initialProductName = "" }: { initialProduct
         onSubmit={submit}
         className="h-fit rounded-2xl border border-black/5 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-7"
       >
-        <h2 className="text-xl font-black">Can’t find what you need?</h2>
+        <h2 className="text-xl font-black">What should we get for you?</h2>
         <p className="mt-1 text-sm leading-6 text-black/65">
-          Tell us what you’re looking for. We’ll check around.
+          Describe one item. We find it, send you the price, and you pay here. Delivery is added when you pay.
         </p>
         <label className="mt-5 block text-sm font-bold">
           Product name
@@ -106,24 +123,46 @@ export function ProductRequestList({ initialProductName = "" }: { initialProduct
           disabled={busy}
           className="mt-4 min-h-12 w-full rounded-xl bg-black px-6 text-base font-black text-white transition hover:bg-black/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
-          {busy ? "Sending…" : "Send request"}
+          {busy ? "Sending…" : "Send custom order"}
         </button>
       </form>
 
       <section aria-labelledby="your-product-requests">
-        <h2 id="your-product-requests" className="text-xl font-black">Your requests</h2>
+        <h2 id="your-product-requests" className="text-xl font-black">Your custom orders</h2>
+        {listError && <p role="alert" className="mt-2 text-sm text-red-700">{listError}</p>}
         {requests.length ? (
           <div className="mt-3 space-y-3">
-            {requests.map((item) => (
+            {requests.map((item) => {
+              const quote = quoteOf(item);
+              return (
               <article key={item.id} className="rounded-2xl border border-black/5 bg-white p-4 shadow-sm">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <strong className="break-words text-base">{item.requestedName} × {item.quantity}</strong>
                   <span className="w-fit rounded-full bg-[#fff4c7] px-3 py-1 text-sm font-bold text-black/80">
-                    {statusCopy[item.status] ?? item.status}
+                    {customOrderStatusCopy(item.status, quote) || item.status}
                   </span>
                 </div>
                 {item.variant && <p className="mt-2 break-words text-sm text-black/65">{item.variant}</p>}
                 {item.description && <p className="mt-1 break-words text-sm leading-6 text-black/65">{item.description}</p>}
+                {quote.kind !== "none" && (
+                  <div className={`mt-3 rounded-xl p-3 ${quote.kind === "payable" ? "bg-[#fff8df]" : "bg-black/[0.04]"}`}>
+                    <p className="text-sm font-black">
+                      {naira(quote.itemsTotal)}{item.quantity > 1 ? <span className="font-semibold text-black/60"> ({naira(quote.unitPrice)} each)</span> : null} <span className="font-semibold text-black/60">+ delivery</span>
+                    </p>
+                    {item.quoteNote && <p className="mt-1 break-words text-sm leading-6 text-black/70">{item.quoteNote}</p>}
+                    {quote.kind === "payable" ? (
+                      <>
+                        <p className="mt-1 text-xs text-black/60">Pay by {expiryLabel(quote.expiresAt)}. After that we check the price again.</p>
+                        <a href={`/product-requests/${item.id}/pay`} className="pk-btn pk-btn-primary mt-3 w-full sm:w-auto">Choose delivery and pay</a>
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => void askForNewPrice(item.id)} disabled={requoting === item.id} className="pk-btn pk-btn-secondary mt-3 w-full sm:w-auto">{requoting === item.id ? "Asking…" : "Ask for a new price"}</button>
+                    )}
+                  </div>
+                )}
+                {item.status === "ORDERED" && item.orderId && (
+                  <a href={`/orders/${item.orderId}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-2">Track your order →</a>
+                )}
                 {item.status === "AVAILABLE" && item.product && (
                   <a
                     href={`/products/${item.product.id}`}
@@ -134,11 +173,12 @@ export function ProductRequestList({ initialProductName = "" }: { initialProduct
                 )}
                 <p className="mt-2 text-xs text-black/60">{new Date(item.createdAt).toLocaleDateString()}</p>
               </article>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <p className="mt-3 rounded-2xl bg-white p-5 text-sm leading-6 text-black/65">
-            No requests yet. If you no see am in the shop, ask us above and we go check around.
+            No custom orders yet. If you no see am in the shop, tell us above and we go find am.
           </p>
         )}
       </section>

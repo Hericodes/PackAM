@@ -159,7 +159,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <p className="pk-muted mt-5 text-sm leading-6">
               Need a different size, brand or flavour?{" "}
               <Link href={`/product-requests?name=${encodeURIComponent(product.name)}`} className="font-bold text-black underline decoration-[#feb80a] decoration-2 underline-offset-4 hover:decoration-black">
-                Request it
+                Ask for a custom order
               </Link>
             </p>
           </div>

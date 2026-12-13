@@ -7,7 +7,12 @@
  * not part of the student catalogue.
  */
 /** Categories with their own student flow, never listed or sold through Order Stuff. */
-export const DEDICATED_WORKFLOW_CATEGORY_SLUGS = ["printing", "food"] as const;
+export const DEDICATED_WORKFLOW_CATEGORY_SLUGS = ["printing", "food", "custom-orders"] as const;
+/**
+ * Each priced custom order gets a hidden product under this category (src/lib/custom-orders), so it is paid and
+ * fulfilled like any order line but can never be browsed, searched or added to a cart.
+ */
+export const CUSTOM_ORDER_CATEGORY = { name: "Custom orders", slug: "custom-orders" } as const;
 /** Every food shop's menu item is filed under this category (created on first use in Admin → Food). */
 export const FOOD_CATEGORY = { name: "Food", slug: "food" } as const;
 

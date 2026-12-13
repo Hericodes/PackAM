@@ -33,7 +33,7 @@ export function navItemsFor(role: NavRole): { primary: NavItem[]; secondary: Nav
         secondary: [
           { href: "/account", label: "Account", icon: "user" },
           saved,
-          { href: "/product-requests", label: "My requests", icon: "requests" },
+          { href: "/product-requests", label: "Custom orders", icon: "requests" },
           settings,
           support,
         ],

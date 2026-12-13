@@ -32,6 +32,8 @@ import { queueOrderUpdateEmail } from "../email/campaign-store";
 import { SCHEDULED_NOTE_PREFIX } from "../orders/scheduled-orders";
 import { assertOrdersAccepted } from "../site-status/site-status";
 import { assertDeliverableLocation } from "../service-area";
+import { CustomOrderError, customOrderProductSlug } from "../custom-orders/custom-order-store";
+import { customOrderItemName, quoteState } from "../custom-orders/custom-order-rules";
 import { PROMO_MESSAGES, PromoCodeRejectedError, normalizePromoCode, promoFromSnapshot, snapshotHasPromo, snapshotPromoCode, type SnapshotPromo } from "../promo/promo-rules";
 import { recordPromoRedemption, resolveCheckoutPromo } from "../promo/promo-store";
 import { parseCartSection, type CartSection } from "../food/cart-context";
@@ -87,6 +89,12 @@ type CheckoutSnapshot = {
    * subtotal + deliveryFee - promo discount - cashback. Absent when none was used, and before cashback existed.
    */
   cashback?: { amount: number };
+  /**
+   * Set when this attempt pays for a custom order (ProductRequest id): the one item is the request's hidden product at
+   * its quoted price, there is no cart (cartId and cartItemId are "custom:<id>"), and completion marks the request
+   * ORDERED. Absent for cart checkouts.
+   */
+  customOrderId?: string;
 } & Partial<SnapshotDeliveryTierFields>;
 
 export type VerifiedProviderPayment = {
@@ -342,6 +350,150 @@ export async function createPaymentAttempt(
   }
 }
 
+/**
+ * Creates a PENDING attempt for a priced custom order (src/lib/custom-orders): the quoted price per unit times the
+ * quantity, plus the chosen speed's current fee. No cart is read or changed, and no promo code or cashback applies.
+ * The same checks as cart checkout: orders accepted, active student, delivery hours (custom orders can be pre-ordered
+ * like shop items, Cruise Mode only), a saved location on campus, a speed on sale, and never a total the student
+ * hasn't seen. The price must still be payable (QUOTED and not expired) when the attempt is created.
+ */
+export async function createCustomOrderPaymentAttempt(
+  provider: PaymentProvider,
+  input: {
+    requestId: string;
+    deliveryLocationId: string;
+    idempotencyKey: string;
+    deliveryInstructions?: string | null;
+    reviewedTotal?: number;
+    tier?: DeliveryTierCode;
+    reviewedDeliveryFee?: number;
+  },
+) {
+  const session = await auth();
+  if (!session?.user || session.user.role !== "STUDENT") throw new Error("A student session is required to start checkout payment.");
+  const payerId = session.user.id;
+  const key = input.idempotencyKey.trim();
+  if (!key || key.length > 128) throw new Error("A valid payment idempotency key is required.");
+  if (!input.requestId || !input.deliveryLocationId) throw new Error("A delivery location is required.");
+  if (input.deliveryInstructions !== undefined && input.deliveryInstructions !== null && input.deliveryInstructions.length > 500) {
+    throw new Error("Delivery instructions must be 500 characters or fewer.");
+  }
+  const tier = input.tier === undefined ? "CRUISE" : parseDeliveryTier(input.tier);
+  if (!tier) throw new Error("Choose a delivery speed.");
+  const reviewedDeliveryFee = input.reviewedDeliveryFee;
+  if (reviewedDeliveryFee !== undefined && (!Number.isSafeInteger(reviewedDeliveryFee) || reviewedDeliveryFee < 0)) {
+    throw new Error("The reviewed delivery fee is invalid.");
+  }
+
+  // An attempt made with this key is resumed only for the same custom order and speed.
+  const resume = (attempt: Prisma.PaymentGetPayload<{ select: typeof ATTEMPT_WITH_SNAPSHOT }>) => {
+    if (snapshotCustomOrderId(attempt.checkoutSnapshot) !== input.requestId || snapshotTierForReuse(attempt.checkoutSnapshot) !== tier) throw new CheckoutAttemptMismatchError();
+    return { id: attempt.id, transactionReference: attempt.transactionReference, provider: attempt.provider, status: attempt.status, amount: attempt.amount, currency: attempt.currency, orderId: attempt.orderId };
+  };
+
+  try {
+    return await retrySerializable(() => db.$transaction(async (tx) => {
+      const existing = await tx.payment.findUnique({ where: { userId_idempotencyKey: { userId: payerId, idempotencyKey: key } }, select: ATTEMPT_WITH_SNAPSHOT });
+      if (existing) return resume(existing);
+      await assertOrdersAccepted(tx);
+
+      const student = await tx.user.findFirst({ where: { id: payerId, role: "STUDENT", status: "ACTIVE" }, select: { id: true } });
+      if (!student) throw new Error("This student account is not active.");
+
+      const now = new Date();
+      const request = await tx.productRequest.findFirst({
+        where: { id: input.requestId, userId: student.id },
+        select: { id: true, status: true, quantity: true, quotedUnitPrice: true, quoteExpiresAt: true, productId: true, requestedName: true, variant: true },
+      });
+      if (!request) throw new CustomOrderError("Custom order not found.", 404);
+      const quote = quoteState(request, now);
+      if (quote.kind === "expired") throw new CustomOrderError("This price has expired. Ask for a new price, then pay.");
+      if (quote.kind !== "payable" || !request.productId) throw new CustomOrderError("This custom order can’t be paid for right now.");
+      if (!Number.isInteger(request.quantity) || request.quantity < 1 || request.quantity > 99) throw new CustomOrderError("This custom order has an invalid quantity.");
+      // The hidden product made for this request, at the quoted price: anything else is refused.
+      const product = await tx.product.findFirst({ where: { id: request.productId, slug: customOrderProductSlug(request.id) }, select: { id: true, customerPrice: true } });
+      if (!product || product.customerPrice !== quote.unitPrice) throw new CustomOrderError("This custom order’s price is being updated. Refresh and try again.");
+
+      // Like shop items: during delivery hours, or as a pre-order (Cruise Mode only) when pre-orders are on.
+      const hours = orderingHoursFromEnv();
+      assertPreorderAllowed(now, hours);
+      const preorder = !orderingStatus(now, hours).open;
+
+      const location = await tx.savedLocation.findFirst({
+        where: { id: input.deliveryLocationId, userId: student.id },
+        select: { id: true, label: true, address: true, instructions: true, latitude: true, longitude: true },
+      });
+      if (!location) throw new Error("Choose one of your saved delivery locations.");
+      assertDeliverableLocation(location);
+
+      const speed = quoteFor(await readDeliveryTierQuotesInTransaction(tx), tier);
+      if (!speed.available || speed.fee === null) throw new DeliveryTierUnavailableError(tier, speed.label);
+      if (preorder && tier !== "CRUISE") throw new DeliveryTierUnavailableError(tier, speed.label);
+      const deliveryFee = speed.fee;
+
+      const placeholder = `custom:${request.id}`;
+      const productName = customOrderItemName(request);
+      const items: SnapshotItem[] = [{ cartItemId: placeholder, productId: product.id, productName, unitPrice: quote.unitPrice, quantity: request.quantity, totalPrice: quote.itemsTotal }];
+      const subtotal = quote.itemsTotal;
+      const amount = subtotal + deliveryFee;
+      if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("The checkout amount is invalid.");
+      if ((input.reviewedTotal !== undefined && input.reviewedTotal !== amount) || (reviewedDeliveryFee !== undefined && reviewedDeliveryFee !== deliveryFee)) {
+        throw new PriceChangedError({
+          subtotal,
+          deliveryFee,
+          total: amount,
+          reviewedTotal: input.reviewedTotal ?? amount,
+          reviewedDeliveryFee: reviewedDeliveryFee ?? null,
+          deliveryTier: tier,
+          deliveryTierLabel: speed.label,
+          deliveryEtaMinMinutes: speed.etaMinMinutes,
+          deliveryEtaMaxMinutes: speed.etaMaxMinutes,
+          lines: [{ cartItemId: placeholder, name: productName, quantity: request.quantity, unitPrice: quote.unitPrice, total: subtotal }],
+        });
+      }
+
+      const snapshot: CheckoutSnapshot = {
+        cartId: placeholder,
+        items,
+        subtotal,
+        deliveryFee,
+        ...snapshotDeliveryTierFields(speed),
+        deliveryLocationId: location.id,
+        deliveryAddress: location.address,
+        deliveryInstructions: input.deliveryInstructions === undefined ? location.instructions : input.deliveryInstructions,
+        deliveryLocationLabel: location.label,
+        ...(location.latitude !== null && location.longitude !== null ? { deliveryLatitude: location.latitude, deliveryLongitude: location.longitude } : {}),
+        customOrderId: request.id,
+      };
+      return tx.payment.create({
+        data: {
+          userId: student.id,
+          provider,
+          status: "PENDING",
+          amount,
+          currency: CHECKOUT_CURRENCY,
+          transactionReference: `packam_${randomUUID()}`,
+          idempotencyKey: key,
+          checkoutSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+        },
+        select: ATTEMPT_FIELDS,
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }), { attempts: 4, baseDelayMs: 25 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const existing = await db.payment.findUnique({ where: { userId_idempotencyKey: { userId: payerId, idempotencyKey: key } }, select: ATTEMPT_WITH_SNAPSHOT });
+      if (existing) return resume(existing);
+    }
+    throw error;
+  }
+}
+
+/** The custom order an attempt pays for, if any. */
+function snapshotCustomOrderId(snapshot: Prisma.JsonValue | null): string | null {
+  const id = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? (snapshot as Prisma.JsonObject).customOrderId : undefined;
+  return typeof id === "string" && id ? id : null;
+}
+
 /** Which cart an attempt paid for: food snapshots name their shop; Order Stuff ones don't. */
 function snapshotSection(snapshot: Prisma.JsonValue | null): CartSection {
   const shopId = snapshot && typeof snapshot === "object" && !Array.isArray(snapshot) ? (snapshot as Prisma.JsonObject).shopId : undefined;
@@ -428,6 +580,9 @@ function parseSnapshot(value: Prisma.JsonValue | null): CheckoutSnapshot {
   if (cashback === null || (promo?.discount ?? 0) + cashback > subtotal) {
     throw new PaymentFinalizationMismatchError("Payment attempt contains an invalid cashback amount.");
   }
+  if (raw.customOrderId !== undefined && (typeof raw.customOrderId !== "string" || !raw.customOrderId || items.length !== 1)) {
+    throw new PaymentFinalizationMismatchError("Payment attempt contains an invalid custom order.");
+  }
 
   return {
     cartId: raw.cartId,
@@ -440,6 +595,7 @@ function parseSnapshot(value: Prisma.JsonValue | null): CheckoutSnapshot {
     deliveryInstructions: raw.deliveryInstructions,
     ...(promo ? { promo } : {}),
     ...(cashback ? { cashback: { amount: cashback } } : {}),
+    ...(typeof raw.customOrderId === "string" ? { customOrderId: raw.customOrderId } : {}),
   };
 }
 
@@ -468,6 +624,8 @@ async function deductStock(tx: Prisma.TransactionClient, items: SnapshotItem[]) 
 
 /** Remove only quantities captured by this attempt. Later cart edits/additions survive. */
 async function removeCapturedCartItems(tx: Prisma.TransactionClient, snapshot: CheckoutSnapshot) {
+  // A custom order was never in a cart.
+  if (snapshot.customOrderId) return;
   for (const item of snapshot.items) {
     const currentItem = await tx.cartItem.findFirst({
       where: { id: item.cartItemId, cartId: snapshot.cartId, productId: item.productId },
@@ -612,6 +770,15 @@ export async function completeVerifiedPayment(verified: VerifiedProviderPayment)
     });
     // The paid speed goes on the order before it is offered to runners, so the offers can follow its priority.
     await recordOrderDeliveryTier(tx, order.id, attempt.checkoutSnapshot, releaseAt);
+    // A custom order becomes this order exactly once. If it is already paid (a second payment for it) or was closed,
+    // nothing is created: the payment goes to reconciliation and operations are alerted to refund it.
+    if (snapshot.customOrderId) {
+      const linked = await tx.productRequest.updateMany({
+        where: { id: snapshot.customOrderId, userId: attempt.userId, status: "QUOTED", orderId: null },
+        data: { status: "ORDERED", orderId: order.id },
+      });
+      if (linked.count !== 1) throw new PaymentFinalizationMismatchError("This custom order was already paid for or is no longer open.");
+    }
 
     if (scheduled) {
       const message = `Payment confirmed ✓ Your order is booked. Delivery starts ${deliveryStartPhrase(confirmedAt, hours)}; we’ll tell you when a runner is on it.`;

@@ -133,8 +133,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <div className="pk-empty mt-8 px-4 py-10">
             <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff4c7] text-2xl" aria-hidden="true">🛍️</span>
             <h2 className="mt-3 text-lg font-black">The shelf is filling up</h2>
-            <p className="pk-muted mt-1 max-w-md text-sm leading-6">Products and food shops show up here as soon as they’re on PackAM. Need something now? Tell us and we’ll check around campus.</p>
-            <Link href="/product-requests" className="pk-btn pk-btn-primary mt-4">Request an item</Link>
+            <p className="pk-muted mt-1 max-w-md text-sm leading-6">Products and food shops show up here as soon as they’re on PackAM. Need something now? Tell us and we’ll find it and send you a price.</p>
+            <Link href="/product-requests" className="pk-btn pk-btn-primary mt-4">Custom order</Link>
           </div>
         )}
 

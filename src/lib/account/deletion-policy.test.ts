@@ -38,7 +38,7 @@ test("the blocking statuses are exactly the agreed lists", () => {
   assert.deepEqual([...REFUND_UNSETTLED_STATUSES], ["PENDING", "PROCESSING", "FAILED"]);
   assert.deepEqual([...SUPPORT_CASE_OPEN_STATUSES], ["OPEN", "IN_PROGRESS", "ESCALATED"]);
   assert.deepEqual([...INCIDENT_OPEN_STATUSES], ["OPEN", "INVESTIGATING"]);
-  assert.deepEqual([...PRODUCT_REQUEST_CANCELLABLE_STATUSES], ["PENDING", "CHECKING"]);
+  assert.deepEqual([...PRODUCT_REQUEST_CANCELLABLE_STATUSES], ["PENDING", "CHECKING", "QUOTED"]);
   assert.deepEqual([...PRINT_JOB_UNPAID_STATUSES], ["DRAFT", "READY_FOR_PAYMENT"]);
   assert.deepEqual([...PRINT_JOB_CANCEL_BLOCKING_PAYMENT_STATUSES], ["PENDING", "RECONCILIATION_REQUIRED", "SUCCESS", "REFUNDED"]);
   assert.deepEqual([...PRINT_JOB_FINISHED_STATUSES], ["DELIVERED", "REFUNDED", "CANCELLED", "FAILED"]);

@@ -21,7 +21,7 @@ const GOODBYE = "/?accountDeleted=1";
 const REMOVED = [
   "Your name, phone number, email address and password",
   "Your saved delivery addresses, cart and notifications",
-  "Product requests we haven’t answered yet, and print jobs you haven’t paid for (we cancel them)",
+  "Custom orders you haven’t paid for yet, and print jobs you haven’t paid for (we cancel them)",
   "Files you uploaded for printing",
 ];
 

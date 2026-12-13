@@ -50,8 +50,8 @@ export const INCIDENT_OPEN_STATUSES = ["OPEN", "INVESTIGATING"] as const satisfi
 
 // ---- What deleting changes ----
 
-/** Product requests nobody has answered yet: cancelled, never deleted (the database keeps them with the account). */
-export const PRODUCT_REQUEST_CANCELLABLE_STATUSES = ["PENDING", "CHECKING"] as const satisfies readonly ProductRequestStatus[];
+/** Product requests and custom orders not yet paid for: cancelled, never deleted (the database keeps them with the account). */
+export const PRODUCT_REQUEST_CANCELLABLE_STATUSES = ["PENDING", "CHECKING", "QUOTED"] as const satisfies readonly ProductRequestStatus[];
 /** Print jobs that were never paid for. */
 export const PRINT_JOB_UNPAID_STATUSES = ["DRAFT", "READY_FOR_PAYMENT"] as const satisfies readonly PrintJobStatus[];
 /**
