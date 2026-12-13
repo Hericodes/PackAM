@@ -8,6 +8,8 @@ export type NavItem = {
   icon: IconName;
   /** Extra path prefixes that should mark this item active (e.g. product pages under Explore). */
   match?: string[];
+  /** Something needs the student here (a custom order price ready to pay). */
+  dot?: boolean;
 };
 
 /** Exact match only: "/" must not light up on every page. */
@@ -51,15 +53,16 @@ export function navItemsFor(role: NavRole): { primary: NavItem[]; secondary: Nav
  * The fixed bar at the bottom of phone screens, for students and visitors (runners and operations keep their own
  * tools). Visitors' Orders, Cart and Account lead to sign-in, which brings them back afterwards.
  */
-export function bottomNavItemsFor(role: NavRole): NavItem[] | null {
+export function bottomNavItemsFor(role: NavRole, options: { customOrderReady?: boolean } = {}): NavItem[] | null {
   if (role !== null && role !== "STUDENT") return null;
   return [
     { href: "/", label: "Home", icon: "home" },
     { href: "/search", label: "Explore", icon: "search", match: ["/products", "/food", "/printing", "/saved"] },
-    { href: "/orders", label: "Orders", icon: "package", match: ["/printing/jobs"] },
+    // Custom orders live under Orders (Orders | Custom orders), with a dot when a price is ready to pay.
+    { href: "/orders", label: "Orders", icon: "package", match: ["/printing/jobs", "/product-requests"], ...(options.customOrderReady ? { dot: true } : {}) },
     { href: "/cart", label: "Cart", icon: "cart", match: ["/checkout"] },
     role === "STUDENT"
-      ? { href: "/account", label: "Account", icon: "user", match: ["/settings", "/notifications", "/support", "/product-requests"] }
+      ? { href: "/account", label: "Account", icon: "user", match: ["/settings", "/notifications", "/support"] }
       : { href: "/login", label: "Account", icon: "user", match: ["/register"] },
   ];
 }

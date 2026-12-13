@@ -191,3 +191,15 @@ export async function requestNewQuote(input: { userId: string; requestId: string
     return { id: request.id, status: "CHECKING" as const };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
+
+/**
+ * How many of the student's custom orders have a price ready to pay now (the dot on Orders). Never throws: the
+ * header must render even if this can't be read.
+ */
+export async function countPayableCustomOrders(userId: string) {
+  try {
+    return await db.productRequest.count({ where: { userId, status: "QUOTED", quoteExpiresAt: { gt: new Date() }, items: { some: { status: "FOUND" } } } });
+  } catch {
+    return 0;
+  }
+}

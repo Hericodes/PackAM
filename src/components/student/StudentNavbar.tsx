@@ -16,6 +16,7 @@ import { orderingClock } from "../../lib/ordering-hours";
 import { BottomNav } from "./BottomNav";
 import { DeliveryArea } from "./DeliveryArea";
 import { HeaderSearch } from "./HeaderSearch";
+import { countPayableCustomOrders } from "../../lib/custom-orders/custom-order-store";
 
 const ROLE_LABELS = { STUDENT: "Student account", RUNNER: "Runner account", ADMIN: "Operations" } as const;
 
@@ -38,7 +39,9 @@ export async function StudentNavbar() {
   const user = session?.user;
   const role: NavRole = user?.role ?? null;
   const { primary, secondary } = navItemsFor(role);
-  const bottomItems = bottomNavItemsFor(role);
+  // A dot on Orders when a custom order price is ready to pay.
+  const customOrderReady = role === "STUDENT" && user?.id ? (await countPayableCustomOrders(user.id)) > 0 : false;
+  const bottomItems = bottomNavItemsFor(role, { customOrderReady });
   const menuUser = menuUserFor(user);
   // Students and visitors see when ordering is closed; runners and operations don’t need it.
   const showOrderingHours = role === null || role === "STUDENT";
