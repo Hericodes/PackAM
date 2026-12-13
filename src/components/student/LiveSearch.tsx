@@ -433,7 +433,7 @@ export function LiveSearch({
           <div className="mt-4 flex flex-wrap justify-center gap-2 sm:mt-5">
             {narrowed
               ? <button type="button" onClick={clearFilters} className="pk-btn pk-btn-primary">Clear filters</button>
-              : <Link href={requestUrl} className="pk-btn pk-btn-primary">Request {searching ? "this item" : "an item"}</Link>}
+              : <Link href={requestUrl} className="pk-btn pk-btn-primary">{searching ? "Custom order this" : "Custom order"}</Link>}
             {(category || searching) && <button type="button" onClick={() => { setQuery(""); setCategory(""); setSub(""); clearFilters(); }} className="pk-btn pk-btn-secondary">Browse everything</button>}
           </div>
         </div>

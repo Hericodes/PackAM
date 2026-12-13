@@ -178,6 +178,10 @@ enum ProductRequestStatus {
   AVAILABLE
   UNAVAILABLE
   CANCELLED
+  /// Custom order: PackAM set a price (quotedUnitPrice) the student can pay until quoteExpiresAt.
+  QUOTED
+  /// Custom order: paid; orderId is the order it became.
+  ORDERED
 }
 
 enum RefundStatus {
@@ -778,6 +782,8 @@ model Order {
   items         OrderItem[]
   printJob      PrintJob?
   payment       Payment?
+  /// The custom order this order was paid for, if any.
+  customRequest ProductRequest?
   assignments   RunnerAssignment[]
   assignedRunner RunnerProfile? @relation("AssignedRunner", fields: [assignedRunnerId], references: [id])
   shop          Vendor?         @relation("FoodShopOrders", fields: [shopId], references: [id], onDelete: Restrict)
@@ -1110,8 +1116,20 @@ model ProductRequest {
 
   status      ProductRequestStatus @default(PENDING)
 
+  /// Custom order price, in whole naira per unit, set by an admin (status QUOTED). The student pays this times
+  /// quantity plus the delivery fee of the speed they choose. productId then points at the hidden product made for it.
+  quotedUnitPrice Int?
+  /// Shown to the student with the price (e.g. which brand was found).
+  quoteNote       String?
+  quotedAt        DateTime?
+  /// After this the price can't be paid; the student asks for a new one.
+  quoteExpiresAt  DateTime?
+  /// The order this custom order became once paid (status ORDERED).
+  orderId         String?   @unique
+
   user        User                @relation(fields: [userId], references: [id])
   product     Product?            @relation(fields: [productId], references: [id])
+  order       Order?              @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

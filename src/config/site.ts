@@ -86,7 +86,7 @@ export const siteConfig = {
     humour: {
       emptyCart: "Your cart is looking lonely 😭",
       noSearchResults:
-        "Hmm... we couldn't find that one. Try another search or request it.",
+        "Hmm... we couldn't find that one. Try another search or place a custom order.",
       findingRunner:
         "We're still looking for someone brave enough to run this mission 🫡",
       runnerAssigned: "Someone has accepted the mission 🫡",

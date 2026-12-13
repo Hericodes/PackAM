@@ -23,7 +23,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { href: "/admin/payments", label: "Payments", icon: "card" },
     // Reviews and reconciliation are a section of the Payments page.
     { href: "/admin/payments#review-open", label: "Payment reviews", icon: "shieldCheck" },
-    { href: "/admin/requests", label: "Product requests", icon: "requests" },
+    { href: "/admin/requests", label: "Custom orders", icon: "requests" },
   ] },
   { label: "Catalogue", items: [
     { href: "/admin/products", label: "Products", icon: "shop" },

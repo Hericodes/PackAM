@@ -9,7 +9,7 @@ export async function GET() {
   if (session.user.role !== "STUDENT") return Response.json({ error: "Student access required." }, { status: 403 });
   const requests = await db.productRequest.findMany({
     where: { userId: session.user.id }, orderBy: { createdAt: "desc" }, take: 50,
-    select: { id: true, requestedName: true, quantity: true, variant: true, description: true, status: true, createdAt: true, product: { select: { id: true, name: true } } },
+    select: { id: true, requestedName: true, quantity: true, variant: true, description: true, status: true, createdAt: true, quotedUnitPrice: true, quoteNote: true, quoteExpiresAt: true, orderId: true, product: { select: { id: true, name: true, status: true } } },
   });
   return Response.json({ requests });
 }

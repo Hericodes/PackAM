@@ -19,7 +19,8 @@ function slice(text: string, start: string, end: string) {
 }
 
 test("checkout prices the chosen speed inside its retried serializable transaction, on its own, before anything is created", () => {
-  const create = slice(lifecycle, "export async function createPaymentAttempt", "\nfunction parseSnapshot");
+  // Cart checkout only: it ends where the custom-order attempt (which has its own, same-shaped pricing) begins.
+  const create = slice(lifecycle, "export async function createPaymentAttempt", "\n/**\n * Creates a PENDING attempt for a priced custom order");
   assert.match(create, /return await retrySerializable\(\(\) => db\.\$transaction\(async \(tx\) => \{/, "the payment transaction is retried on serialization conflicts (S10)");
   assert.match(create, /\{ isolationLevel: Prisma\.TransactionIsolationLevel\.Serializable \}\), \{ attempts: 4, baseDelayMs: 25 \}\)/);
 
