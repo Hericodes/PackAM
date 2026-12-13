@@ -7,9 +7,14 @@
  * 2. Typing a location is offered only when live location fails: permission denied, no position, too slow,
  *    an unsupported browser, or a fix too rough to place the student on campus. The student confirms the
  *    typed location is on campus.
- * 3. A reliable fix outside campus is refused, with no typing option: PackAM only delivers on campus.
+ * 3. A reliable fix outside campus is not a refusal: a pop-up tells the student they aren't on campus and asks whether
+ *    to continue. If they do, they type the delivery location by hand (no pin is saved, so the off-campus position is
+ *    never sent) and confirm it is on campus, exactly as in rule 2.
  */
 import type { GeoFailure } from "./geolocation";
+import type { Coordinates } from "./delivery-location";
+import { SERVICE_AREA } from "../config/service-area";
+import { distanceFromServiceArea, formatDistance } from "./service-area";
 
 /** Why live location didn't work: the browser's reasons, plus a fix too rough to check against campus. */
 export type LiveLocationFailure = Exclude<GeoFailure, "cancelled"> | "imprecise";
@@ -33,4 +38,20 @@ export function canRetryLiveLocation(reason: LiveLocationFailure) {
 /** Continue is offered only once a saved, server-validated location has been confirmed. */
 export function canContinue(confirmed: { id: string; address: string } | null) {
   return Boolean(confirmed?.id && confirmed.address.trim());
+}
+
+/** Where typing the location was reached from: a live-location failure, or choosing to continue while off campus. */
+export type ManualEntrySource = LiveLocationFailure | "outside";
+
+/** The off-campus pop-up's question: how far away the phone is, and what continuing means. */
+export function offCampusQuestion(point: Coordinates) {
+  const beyond = Math.max(0, distanceFromServiceArea(point) - SERVICE_AREA.radiusMetres);
+  return `Your location is about ${formatDistance(beyond)} outside ${SERVICE_AREA.placeLabel}. Do you still want to continue? If you do, you’ll type the delivery location yourself.`;
+}
+
+/** The intro above the typed-location form, depending on how the student got there. */
+export function manualEntryIntro(source: ManualEntrySource) {
+  return source === "outside"
+    ? `You’re not on campus right now, so type where we should deliver on ${SERVICE_AREA.placeLabel}: hostel and room, faculty building, gate or a landmark.`
+    : `We couldn’t get your live location, so type where you are on ${SERVICE_AREA.placeLabel}: hostel and room, faculty building, gate or a landmark.`;
 }

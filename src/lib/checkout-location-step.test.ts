@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { canContinue, canRetryLiveLocation, gpsFailureMessage } from "./checkout-location-step";
+import { canContinue, canRetryLiveLocation, gpsFailureMessage, manualEntryIntro, offCampusQuestion } from "./checkout-location-step";
 import { CheckoutLocationStep } from "../components/checkout/CheckoutLocationStep";
 import { LocationForm } from "../components/checkout/LocationForm";
+import { OffCampusDialog } from "../components/checkout/OffCampusDialog";
 
 const faculty = { id: "loc-faculty", label: "Faculty", address: "Faculty of Science, Block 2", instructions: null, latitude: 6.9225, longitude: 3.871801 };
 const typed = { id: "loc-typed", label: "Hostel C", address: "Hostel C, Room 12", instructions: "Call me", latitude: null, longitude: null };
@@ -69,4 +70,30 @@ test("typed by hand: no pin, and the student confirms the location is on OOU mai
   assert.match(html, /This location is on OOU main campus, Ago-Iwoye/);
   assert.match(html, /Runners can’t deliver to off-campus hostels or other towns/);
   assert.doesNotMatch(html, /GPS|Live location|maps/i);
+});
+
+test("off campus is a question, not a refusal: continue means typing the location", () => {
+  // About 5 km south of the campus centre: 3 km beyond the 2 km service radius.
+  const ijebuOde = { latitude: 6.876886, longitude: 3.871439 };
+  const question = offCampusQuestion(ijebuOde);
+  assert.match(question, /about 3\.0 km outside OOU main campus, Ago-Iwoye/);
+  assert.match(question, /Do you still want to continue\?/);
+  assert.match(question, /type the delivery location yourself/);
+
+  const html = renderToStaticMarkup(createElement(OffCampusDialog, { coordinates: ijebuOde, onContinue: noop, onCancel: noop }));
+  assert.match(html, /role="alertdialog"/);
+  assert.match(html, /aria-modal="true"/);
+  assert.match(html, /You’re not on campus/);
+  assert.match(html, />Yes, enter location manually</);
+  assert.match(html, />No, go back</);
+  assert.match(html, /See where your phone put you/);
+  assert.doesNotMatch(html, /Try again/, "no dead end: the only choices are continue or go back");
+});
+
+test("the typed-location intro says why the student is typing", () => {
+  assert.match(manualEntryIntro("outside"), /You’re not on campus right now/);
+  assert.match(manualEntryIntro("outside"), /where we should deliver on OOU main campus/);
+  for (const reason of ["denied", "timeout", "unsupported", "unavailable", "imprecise"] as const) {
+    assert.match(manualEntryIntro(reason), /We couldn’t get your live location/, reason);
+  }
 });
