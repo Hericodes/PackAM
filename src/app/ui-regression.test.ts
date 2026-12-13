@@ -147,3 +147,10 @@ test("Wahala Corner is removed: no page, no component, no link, and old links go
   assert.deepEqual(files.filter((file) => /Wahala Corner|\/wahala|MemeCard|meme-store/.test(source(`../${file}`))), []);
   assert.match(readFileSync(new URL("../../next.config.ts", import.meta.url), "utf8"), /source: "\/wahala", destination: "\/"/);
 });
+
+test("nothing hidden can widen the page on phones (it would push the bottom bar off screen)", () => {
+  const css = source("./globals.css");
+  const rail = css.slice(css.indexOf(".pk-rail {"), css.indexOf("}", css.indexOf(".pk-rail {")));
+  assert.match(rail, /position:\s*relative/, "product rails clip their own screen-reader labels");
+  assert.match(css, /@layer utilities\s*\{\s*\.sr-only\s*\{\s*inset-inline-start:\s*0/, "screen-reader text is anchored inside its container");
+});

@@ -544,6 +544,9 @@ select:-webkit-autofill {
 
   /* A row that scrolls sideways on phones and becomes a grid from tablets up. */
   .pk-rail {
+    /* The rail is the containing block of everything in it, so it clips even absolutely positioned bits (screen-reader
+       labels). Without this they escape the sideways scroll, widen the page, and phones push the bottom bar off screen. */
+    position: relative;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(9.5rem, 42%);
@@ -761,5 +764,16 @@ select:-webkit-autofill {
   }
   body:has(.pk-bottom-nav) .pk-above-nav {
     translate: 0 -3.75rem;
+  }
+}
+
+/*
+ * Screen-reader-only text is absolutely positioned. Inside a sideways-scrolling row that isn't positioned it is placed
+ * where it would have been, far to the right, and widens the whole page: phones then size their screen to fit it and
+ * fixed bars (the bottom bar) end up off screen. Anchoring it to the left of its containing block keeps it in view.
+ */
+@layer utilities {
+  .sr-only {
+    inset-inline-start: 0;
   }
 }
