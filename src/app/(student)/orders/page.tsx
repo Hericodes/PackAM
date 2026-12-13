@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ReorderButton } from "../../../components/orders/ReorderButton";
 import { EmptyState } from "../../../components/ui/EmptyState";
+import { OrdersTabs } from "../../../components/orders/OrdersTabs";
+import { countPayableCustomOrders } from "../../../lib/custom-orders/custom-order-store";
 import { requireRole } from "../../../lib/auth-guard";
 import { db } from "../../../lib/db";
 import { UNPAID_PRINT_JOB_WHERE } from "../../../lib/printing/service";
@@ -49,7 +51,7 @@ function OrderCard({ order, showReorder }: { order: OrderRow; showReorder: boole
 
 export default async function OrdersPage() {
   const session = await requireRole("STUDENT", "/orders");
-  const [orders, printJobCount] = await Promise.all([
+  const [orders, printJobCount, customOrdersReady] = await Promise.all([
     db.order.findMany({
       where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
@@ -57,6 +59,7 @@ export default async function OrdersPage() {
       select: { id: true, status: true, total: true, createdAt: true, findingRunnerAt: true, shopId: true, items: { select: { productId: true, productName: true, quantity: true, variantId: true } } },
     }),
     db.printJob.count({ where: { userId: session.user.id, NOT: UNPAID_PRINT_JOB_WHERE } }),
+    countPayableCustomOrders(session.user.id),
   ]);
   const active = orders.filter((order) => !isFinalOrderStatus(order.status));
   const past = orders.filter((order) => isFinalOrderStatus(order.status));
@@ -64,6 +67,7 @@ export default async function OrdersPage() {
   return (
     <main className="min-h-screen pb-16">
       <div className="packam-container py-7 sm:py-10">
+        <OrdersTabs current="orders" customOrderReady={customOrdersReady > 0} />
         <p className="pk-eyebrow">Your orders</p>
         <h1 className="pk-page-title mt-2">Orders</h1>
         <p className="pk-muted mt-2 text-sm leading-6 sm:text-base">Follow every order from payment to your door — or order your favourites again.</p>

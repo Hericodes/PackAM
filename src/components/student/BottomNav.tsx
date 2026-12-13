@@ -30,11 +30,14 @@ export function BottomNav({ items }: { items: NavItem[] }) {
               <Link
                 href={item.href}
                 aria-current={current ? "page" : undefined}
-                aria-label={isCart ? (count ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : "Cart, empty") : undefined}
+                aria-label={isCart ? (count ? `Cart, ${count} ${count === 1 ? "item" : "items"}` : "Cart, empty") : item.dot ? `${item.label}, a price is ready to pay` : undefined}
                 className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[0.6875rem] font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-black ${current ? "text-packam-brown" : "text-black/55 hover:text-black"}`}
               >
                 <span className={`relative flex h-7 w-12 items-center justify-center rounded-full transition ${current ? "bg-packam-yellow" : ""}`}>
                   <Icon name={item.icon} className="h-[1.2rem] w-[1.2rem]" strokeWidth={current ? 2.3 : 1.9} />
+                  {item.dot && !isCart && (
+                    <span aria-hidden="true" className="absolute right-2 top-0.5 h-2.5 w-2.5 rounded-full bg-[#e5484d] ring-2 ring-white" />
+                  )}
                   {isCart && count > 0 && (
                     <span aria-hidden="true" className="absolute -right-0.5 -top-1 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-packam-brown px-1 text-[0.625rem] font-black leading-none text-white ring-2 ring-white">
                       {count > 99 ? "99+" : count}

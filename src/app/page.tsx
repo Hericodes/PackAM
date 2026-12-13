@@ -10,6 +10,7 @@ import { CategoryGrid } from "../components/home/CategoryGrid";
 import { SectionHeader } from "../components/home/SectionHeader";
 import { FoodItemCard } from "../components/home/FoodItemCard";
 import { ShopCard } from "../components/home/ShopCard";
+import { CustomOrderPromo } from "../components/home/CustomOrderPromo";
 import { ACCOUNT_DELETED_COOKIE } from "../lib/account/deletion-policy";
 import { readHomeFeed, type HomeFeed, type HomeItem } from "../lib/home/home-feed";
 import { marketplaceHref } from "../lib/products/marketplace";
@@ -80,6 +81,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
           <SectionHeader id="home-categories" title="Shop by category" href="/search" linkLabel="Explore" />
           <CategoryGrid categories={feed.categories} hasFood={feed.shops.length > 0} />
         </section>
+
+        {!nothingYet && <CustomOrderPromo />}
 
         {feed.popular.items.length > 0 && (
           <section aria-labelledby="home-popular" className="mt-8 sm:mt-10">

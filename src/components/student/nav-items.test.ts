@@ -54,3 +54,12 @@ test("the Settings item is marked current on /settings only", () => {
   assert.equal(isNavItemActive(settings, "/settingsx"), false);
   assert.equal(isNavItemActive(settings, "/account"), false);
 });
+
+test("custom orders live under Orders, which shows a dot when a price is ready to pay", () => {
+  const items = bottomNavItemsFor("STUDENT")!;
+  assert.equal(activeBottomNavHref(items, "/product-requests"), "/orders");
+  assert.equal(activeBottomNavHref(items, "/product-requests/abc/pay"), "/orders");
+  assert.ok(!items.some((item) => item.dot), "no dot by default");
+  const ready = bottomNavItemsFor("STUDENT", { customOrderReady: true })!;
+  assert.deepEqual(ready.filter((item) => item.dot).map((item) => item.href), ["/orders"]);
+});

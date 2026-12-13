@@ -1,5 +1,6 @@
 import { requireRole } from "../../../lib/auth-guard";
 import { ProductRequestList } from "../../../components/student/ProductRequestList";
+import { OrdersTabs } from "../../../components/orders/OrdersTabs";
 
 type ProductRequestsPageProps = { searchParams: Promise<{ name?: string }> };
 
@@ -17,6 +18,7 @@ export default async function ProductRequestsPage({ searchParams }: ProductReque
   return (
     <main className="min-h-screen">
       <div className="packam-container py-6 sm:py-10">
+        <OrdersTabs current="custom" />
         <header className="mb-6 sm:mb-8">
           <p className="pk-eyebrow">Not in the marketplace?</p>
           <h1 className="pk-page-title mt-2">Custom order</h1>
