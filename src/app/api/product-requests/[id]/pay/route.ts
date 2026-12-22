@@ -3,7 +3,7 @@ import { db } from "../../../../../lib/db";
 import { createCustomOrderPaymentAttempt } from "../../../../../lib/payments/payment-lifecycle";
 import { checkoutProvider, createHostedCheckout } from "../../../../../lib/payments/gateways";
 import { consumeRateLimit } from "../../../../../lib/rate-limit";
-import { CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PriceChangedError } from "../../../../../lib/payments/payment-errors";
+import { CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PriceChangedError, describePaymentError } from "../../../../../lib/payments/payment-errors";
 import { isSchemaBehindCode, schemaBehindCodeResponse } from "../../../../../lib/db-errors";
 import { parseCheckoutDeliveryRequest } from "../../../../../lib/delivery-tiers";
 import { manualTransferAccount } from "../../../../../lib/payments/manual-transfer";
@@ -118,7 +118,7 @@ export async function POST(request: Request, context: Context) {
       return Response.json({ error: "This payment was started with a different delivery speed. Refresh, then pay. Nothing has been charged.", code: "CHECKOUT_CHANGED" }, { status: 409 });
     }
     if (isSchemaBehindCode(error)) return schemaBehindCodeResponse(error, "POST /api/product-requests/[id]/pay");
-    console.error("CUSTOM ORDER PAY ERROR:", error instanceof Error ? error.name : "Unknown error");
+    console.error("CUSTOM ORDER PAY ERROR:", describePaymentError(error));
     const message = error instanceof Error && /delivery location|not active|orders are paused|paused/i.test(error.message)
       ? error.message
       : "We couldn't start your payment. Please try again.";

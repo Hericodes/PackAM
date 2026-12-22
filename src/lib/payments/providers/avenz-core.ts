@@ -147,3 +147,20 @@ export function avenzCustomer(customer: { name: string; email: string; phone?: s
   const phone = customer.phone?.trim();
   return { name, email: customer.email, ...(phone && /^\+?[0-9 ]{7,20}$/.test(phone) ? { phone } : {}) };
 }
+
+/**
+ * Why the hub refused a request, short enough to log: its error code, its message (e.g. "success_url must be on one
+ * of the product's registered domains") and, for a validation failure, the field names. The hub never puts keys or
+ * customer details in these, so the result is safe for the server log.
+ */
+export function avenzRejectionCode(body: unknown) {
+  if (!body || typeof body !== "object") return "no_body";
+  const b = body as { error?: unknown; message?: unknown; details?: unknown };
+  const parts = [typeof b.error === "string" ? b.error : "unknown"];
+  if (typeof b.message === "string" && b.message) parts.push(b.message);
+  if (Array.isArray(b.details)) {
+    const fields = b.details.map((d) => (d && typeof d === "object" && typeof (d as { field?: unknown }).field === "string" ? (d as { field: string }).field : "")).filter(Boolean);
+    if (fields.length) parts.push(`fields: ${fields.join(", ")}`);
+  }
+  return parts.join(" | ").replace(/[\r\n]+/g, " ").slice(0, 200);
+}

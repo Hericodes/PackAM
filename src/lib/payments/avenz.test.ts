@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { test } from "node:test";
-import { avenzCustomer, mapAvenzStatus, parseAvenzConfig, parseAvenzWebhook, toAvenzKobo, verifyAvenzPayment, verifyAvenzSignature, type AvenzPayment } from "./providers/avenz-core";
+import { avenzCustomer, avenzRejectionCode, mapAvenzStatus, parseAvenzConfig, parseAvenzWebhook, toAvenzKobo, verifyAvenzPayment, verifyAvenzSignature, type AvenzPayment } from "./providers/avenz-core";
 import { avenzRecordRules, handleAvenzWebhook, type AvenzWebhookDeps } from "./avenz-verification";
 import { checkOpayPaymentStatus, type CompletionResult } from "./opay-verification";
 import { AvenzConfigurationError, AvenzProviderUnavailableError, ProviderRejectedError, classifyPaymentError } from "./payment-errors";
@@ -190,4 +190,12 @@ test("the student's status poll uses the same hub rules", async () => {
   assert.equal(result.status, 200);
   assert.equal(result.body?.status, "SUCCESS");
   assert.equal(state.fulfilments, 1);
+});
+
+test("a hub refusal keeps its reason for the log", () => {
+  assert.equal(avenzRejectionCode({ error: "invalid_api_key", message: "Missing or invalid API key" }), "invalid_api_key | Missing or invalid API key");
+  assert.equal(avenzRejectionCode({ error: "request_failed", message: "success_url must be on one of the product's registered domains" }), "request_failed | success_url must be on one of the product's registered domains");
+  assert.equal(avenzRejectionCode({ error: "validation_failed", details: [{ field: "customer.email", message: "Invalid email" }, { field: "amount" }] }), "validation_failed | fields: customer.email, amount");
+  assert.equal(avenzRejectionCode(null), "no_body");
+  assert.ok(avenzRejectionCode({ error: "x", message: "y".repeat(500) }).length <= 200);
 });

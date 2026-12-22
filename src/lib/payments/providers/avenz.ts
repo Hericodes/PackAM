@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AvenzProviderUnavailableError, ProviderRejectedError } from "../payment-errors";
-import { avenzCustomer, parseAvenzConfig, toAvenzKobo, type AvenzPayment } from "./avenz-core";
+import { avenzCustomer, avenzRejectionCode, parseAvenzConfig, toAvenzKobo, type AvenzPayment } from "./avenz-core";
 
 /**
  * Calls to the Avenz payment hub, server-side only. The API key is read from the environment on each call
@@ -35,8 +35,7 @@ async function request<T>(path: string, init: { method: "GET" | "POST"; body?: u
   if (response.status >= 500 || response.status === 429) throw new AvenzProviderUnavailableError(`Avenz hub request failed with HTTP ${response.status}.`);
   if (!response.ok) {
     // 4xx is the hub declining the request (bad key, unknown reference, validation); the code is safe to log.
-    const code = body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string" ? (body as { error: string }).error.slice(0, 40) : String(response.status);
-    throw new ProviderRejectedError(`${response.status}:${code}`, "Avenz hub");
+    throw new ProviderRejectedError(`${response.status}:${avenzRejectionCode(body)}`, "Avenz hub");
   }
   if (!body || typeof body !== "object") throw new AvenzProviderUnavailableError("Avenz hub returned an unreadable response.");
   return body as T;

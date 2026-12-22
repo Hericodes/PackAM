@@ -4,6 +4,7 @@ import { createPrintPaymentAttempt } from "../../../../../lib/printing/service";
 import { parsePrintCheckoutSnapshot } from "../../../../../lib/printing/payment-snapshot";
 import { createHostedCheckout, printCheckoutProvider } from "../../../../../lib/payments/gateways";
 import { consumeRateLimit } from "../../../../../lib/rate-limit";
+import { describePaymentError } from "../../../../../lib/payments/payment-errors";
 import { OrderingClosedError, orderingClosedBody } from "../../../../../lib/ordering-hours";
 import { OutsideServiceAreaError } from "../../../../../lib/service-area";
 
@@ -116,7 +117,7 @@ export async function POST(request: Request, context: Context) {
     if (/not ready for payment|saved delivery location|active student|print job not found|already pending|request key/i.test(message)) {
       return Response.json({ error: message }, { status: 409 });
     }
-    console.error("PRINT OPAY PAYMENT CREATE ERROR:", error instanceof Error ? error.name : "Unknown error");
+    console.error("PRINT PAYMENT CREATE ERROR:", describePaymentError(error));
     return Response.json(
       { error: "Payment couldn’t be started. Your print job is still safe — try again." },
       { status: 503 },

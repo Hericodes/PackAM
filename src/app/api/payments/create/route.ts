@@ -3,7 +3,7 @@ import { db } from "../../../../lib/db";
 import { createPaymentAttempt } from "../../../../lib/payments/payment-lifecycle";
 import { checkoutProvider, createHostedCheckout } from "../../../../lib/payments/gateways";
 import { consumeRateLimit } from "../../../../lib/rate-limit";
-import { CartNotPayableError, CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PriceChangedError } from "../../../../lib/payments/payment-errors";
+import { CartNotPayableError, CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PriceChangedError, describePaymentError } from "../../../../lib/payments/payment-errors";
 import { isSchemaBehindCode, schemaBehindCodeResponse } from "../../../../lib/db-errors";
 import { parseCheckoutDeliveryRequest } from "../../../../lib/delivery-tiers";
 import { manualTransferAccount } from "../../../../lib/payments/manual-transfer";
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Your checkout changed since this payment was started. Refresh checkout, then pay. Nothing has been charged.", code: "CHECKOUT_CHANGED" }, { status: 409 });
     }
     if (isSchemaBehindCode(error)) return schemaBehindCodeResponse(error, "POST /api/payments/create");
-    console.error("PAYMENT CREATE ERROR:", error instanceof Error ? error.name : "Unknown error");
+    console.error("PAYMENT CREATE ERROR:", describePaymentError(error));
     const message = error instanceof Error && /cart is empty|delivery location|no longer available|invalid quantity|not active/i.test(error.message)
       ? error.message
       : "We couldn't start your payment. Your cart is safe. Please try again.";
