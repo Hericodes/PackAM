@@ -14,7 +14,7 @@ export async function POST(request: Request, context: Context) {
   const session = await auth();
   if (!session?.user) return Response.json({ error: "Sign in to continue to payment." }, { status: 401 });
   if (session.user.role !== "STUDENT") return Response.json({ error: "Only students can pay for print jobs." }, { status: 403 });
-  const rate = await consumeRateLimit(`print-payment-create:${session.user.id}`, 5, 10 * 60 * 1000);
+  const rate = await consumeRateLimit(`print-payment-create:${session.user.id}`, 10, 10 * 60 * 1000);
   if (!rate.allowed) {
     return Response.json(
       { error: "Please wait a little before trying payment again." },

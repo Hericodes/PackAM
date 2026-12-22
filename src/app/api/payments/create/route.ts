@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   const session = await auth();
   if (!session?.user) return Response.json({ error: "Sign in to continue." }, { status: 401 });
   if (session.user.role !== "STUDENT") return Response.json({ error: "Only students can pay for a PackAM order." }, { status: 403 });
-  const rate = await consumeRateLimit(`opay-create:${session.user.id}`, 5, 10 * 60 * 1000);
+  const rate = await consumeRateLimit(`opay-create:${session.user.id}`, 10, 10 * 60 * 1000);
   if (!rate.allowed) return Response.json({ error: "Please wait a little before trying payment again." }, { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } });
 
   const idempotencyKey = request.headers.get("Idempotency-Key");
