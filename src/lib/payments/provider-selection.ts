@@ -33,7 +33,7 @@ export function isSupportedProvider(provider: string): provider is SupportedProv
   return (SUPPORTED_PROVIDERS as readonly string[]).includes(provider);
 }
 
-export const PROVIDER_NAMES: Record<SupportedProvider, string> = { OPAY: "OPay", PAYSTACK: "Paystack", AVENZ: "OPay", MANUAL: "bank transfer" };
+export const PROVIDER_NAMES: Record<SupportedProvider, string> = { OPAY: "OPay", PAYSTACK: "Paystack", AVENZ: "Avenz Lab", MANUAL: "bank transfer" };
 
 export function providerName(provider: string | null | undefined) {
   return provider && isSupportedProvider(provider) ? PROVIDER_NAMES[provider] : "our payment partner";

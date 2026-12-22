@@ -95,11 +95,11 @@ test("reads the hub settings and refuses unsafe ones", () => {
   assert.equal(parseAvenzConfig({ ...ENV, AVENZ_BASE_URL: "http://localhost:3000" }).baseUrl.port, "3000");
 });
 
-test("PAYMENT_PROVIDER=AVENZ selects the hub for new checkouts and printing; students see OPay", () => {
+test("PAYMENT_PROVIDER=AVENZ selects the hub for new checkouts and printing; students see Avenz Lab", () => {
   assert.equal(activeCheckoutProvider({ PAYMENT_PROVIDER: "avenz" }), "AVENZ");
   assert.equal(activePrintCheckoutProvider({ PAYMENT_PROVIDER: "AVENZ" }), "AVENZ");
   assert.equal(activeCheckoutProvider({}), "OPAY");
-  assert.equal(providerName("AVENZ"), "OPay");
+  assert.equal(providerName("AVENZ"), "Avenz Lab");
 });
 
 test("customer details fit the hub's rules", () => {
