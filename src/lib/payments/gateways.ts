@@ -9,6 +9,7 @@ import { activeCheckoutProvider, activePrintCheckoutProvider, isSupportedProvide
 import { createCashierPayment, queryPaymentStatus } from "./providers/opay";
 import { initializePaystackTransaction, queryPaystackTransaction } from "./providers/paystack";
 import { avenzConfig, createAvenzPayment, queryAvenzPayment } from "./providers/avenz";
+import type { AvenzDetail } from "./providers/avenz-core";
 import type { AvenzPayment } from "./providers/avenz-core";
 
 /** The trusted OPay verification used by status checks, webhooks, cancellation and admin review. */
@@ -81,7 +82,10 @@ export type CheckoutInput = {
   reference: string;
   amount: number;
   productName: string;
+  /** A short title for what is being paid for. */
   description: string;
+  /** Lines shown under the title on the Avenz checkout (other providers ignore them). */
+  details?: AvenzDetail[];
   customer: { id: string; name: string; email: string; phone?: string };
   /** Where the student lands afterwards, e.g. /checkout/payment-result. */
   returnPath: string;
@@ -115,6 +119,7 @@ export async function createHostedCheckout(provider: string, input: CheckoutInpu
       reference: input.reference,
       amount: input.amount,
       description: input.description,
+      details: input.details,
       customer: input.customer,
       successUrl: returnUrl.toString(),
       cancelUrl: returnUrl.toString(),

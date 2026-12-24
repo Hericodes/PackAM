@@ -141,6 +141,28 @@ export function parseAvenzWebhook(rawBody: string): AvenzWebhookEvent | null {
   return { event: record.event, productId: record.product_id, productRef: record.product_ref, avenzRef: record.avenz_ref };
 }
 
+/** Text cut to at most `max` characters, at the last whole word where it can, ending in "…". */
+export function shortenText(text: string, max: number) {
+  const chars = [...text.replace(/\s+/g, " ").trim()];
+  if (chars.length <= max) return chars.join("");
+  const cut = chars.slice(0, max - 1).join("");
+  const space = cut.lastIndexOf(" ");
+  const kept = space >= max / 2 ? cut.slice(0, space) : cut;
+  // Whatever dangles after the last word ("× ", ", ") goes, so it ends on a word or a closing bracket.
+  return `${kept.replace(/[^\p{L}\p{N})\]"'’]+$/u, "")}…`;
+}
+
+/** A line on the hub's checkout ticket, e.g. { label: "Delivery", value: "Moremi Hall" }. */
+export type AvenzDetail = { label: string; value: string };
+
+/** The hub takes at most 4 details, labels up to 20 characters and values up to 60; anything longer is shortened. */
+export function avenzDetails(details: AvenzDetail[] | undefined): AvenzDetail[] {
+  return (details ?? [])
+    .map((d) => ({ label: shortenText(d.label, 20), value: shortenText(d.value, 60) }))
+    .filter((d) => d.label && d.value)
+    .slice(0, 4);
+}
+
 /** The hub accepts names up to 100 characters and phones of 7–20 digits; anything else is left out or replaced. */
 export function avenzCustomer(customer: { name: string; email: string; phone?: string }) {
   const name = customer.name.trim().slice(0, 100) || "PackAM student";

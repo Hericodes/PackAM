@@ -3,6 +3,7 @@ import { db } from "../../../../../lib/db";
 import { createPrintPaymentAttempt } from "../../../../../lib/printing/service";
 import { parsePrintCheckoutSnapshot } from "../../../../../lib/printing/payment-snapshot";
 import { createHostedCheckout, printCheckoutProvider } from "../../../../../lib/payments/gateways";
+import { printCheckoutSummary } from "../../../../../lib/payments/checkout-summary";
 import { consumeRateLimit } from "../../../../../lib/rate-limit";
 import { describePaymentError } from "../../../../../lib/payments/payment-errors";
 import { OrderingClosedError, orderingClosedBody } from "../../../../../lib/ordering-hours";
@@ -77,11 +78,13 @@ export async function POST(request: Request, context: Context) {
     }
 
     const reference = attempt.transactionReference;
+    const printSummary = printCheckoutSummary(snapshot);
     const checkout = await createHostedCheckout(attempt.provider, {
       reference,
       amount: stored.amount,
       productName: "PackAM printing",
-      description: `${snapshot.documentName} · ${snapshot.selectedPageCount} pages · ${snapshot.copies} ${snapshot.copies === 1 ? "copy" : "copies"}`,
+      description: printSummary.title,
+      details: printSummary.details,
       customer: {
         id: student.id,
         name: [student.firstName, student.lastName].filter(Boolean).join(" "),

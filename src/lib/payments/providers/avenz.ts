@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AvenzProviderUnavailableError, ProviderRejectedError } from "../payment-errors";
-import { avenzCustomer, avenzRejectionCode, parseAvenzConfig, toAvenzKobo, type AvenzPayment } from "./avenz-core";
+import { avenzCustomer, avenzDetails, avenzRejectionCode, parseAvenzConfig, shortenText, toAvenzKobo, type AvenzDetail, type AvenzPayment } from "./avenz-core";
 
 /**
  * Calls to the Avenz payment hub, server-side only. The API key is read from the environment on each call
@@ -44,7 +44,10 @@ async function request<T>(path: string, init: { method: "GET" | "POST"; body?: u
 export type AvenzCreateInput = {
   reference: string;
   amount: number; // whole NGN; sent to the hub in kobo
+  /** The checkout's title: short, e.g. "11 items" or "Biro (Blue) × 3". */
   description: string;
+  /** Lines under the title on the checkout (at most 4). */
+  details?: AvenzDetail[];
   customer: { name: string; email: string; phone?: string };
   successUrl: string;
   cancelUrl: string;
@@ -54,6 +57,7 @@ export type AvenzCreateInput = {
 /** Creates (or, for the same reference and amount, returns again) the hub payment and its checkout link. */
 export async function createAvenzPayment(input: AvenzCreateInput) {
   const { baseUrl, productId } = avenzConfig();
+  const details = avenzDetails(input.details);
   const payment = await request<AvenzPayment>("/api/payments/create", {
     method: "POST",
     body: {
@@ -61,7 +65,8 @@ export async function createAvenzPayment(input: AvenzCreateInput) {
       product_ref: input.reference,
       amount: toAvenzKobo(input.amount),
       currency: "NGN",
-      description: input.description.slice(0, 200) || "PackAM order",
+      description: shortenText(input.description, 200) || "PackAM order",
+      ...(details.length ? { details } : {}),
       customer: avenzCustomer(input.customer),
       success_url: input.successUrl,
       cancel_url: input.cancelUrl,

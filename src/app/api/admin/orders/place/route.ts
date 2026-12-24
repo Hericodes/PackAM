@@ -2,6 +2,7 @@ import { db } from "../../../../../lib/db";
 import { adminApiAccess } from "../../../../../lib/admin/admin-access";
 import { createPaymentAttempt } from "../../../../../lib/payments/payment-lifecycle";
 import { checkoutProvider, createHostedCheckout } from "../../../../../lib/payments/gateways";
+import { orderCheckoutSummary } from "../../../../../lib/payments/checkout-summary";
 import { consumeRateLimit } from "../../../../../lib/rate-limit";
 import { CartNotPayableError, CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PriceChangedError } from "../../../../../lib/payments/payment-errors";
 import { isSchemaBehindCode, schemaBehindCodeResponse } from "../../../../../lib/db-errors";
@@ -97,13 +98,14 @@ export async function POST(request: Request) {
       if (!waiting?.transferCode || !transferAccount) throw new Error("A transfer code could not be assigned.");
       payment = { kind: "transfer", code: waiting.transferCode, ...transferAccount };
     } else {
-      const stored = await db.payment.findUnique({ where: { transactionReference: reference }, select: { cashierUrl: true } });
+      const stored = await db.payment.findUnique({ where: { transactionReference: reference }, select: { cashierUrl: true, checkoutSnapshot: true } });
       let url = stored?.cashierUrl ?? null;
       if (!url) {
         const appUrl = process.env.APP_URL;
         if (!appUrl) throw new Error("APP_URL is required for payment return and webhook URLs.");
+        const summary = orderCheckoutSummary(stored?.checkoutSnapshot as Parameters<typeof orderCheckoutSummary>[0], [{ label: "Placed by", value: "PackAM team" }]);
         const checkout = await createHostedCheckout(attempt.provider, {
-          reference, amount: attempt.amount, productName: "PackAM campus order", description: "PackAM order placed for you by the PackAM team",
+          reference, amount: attempt.amount, productName: "PackAM campus order", description: summary.title, details: summary.details,
           customer: { id: student.id, name: studentName, email: student.email, phone: student.phone ?? undefined },
           returnPath: "/checkout/payment-result", returnQuery: { reference }, baseUrl: new URL(appUrl),
           metadata: { packamReference: reference, kind: "MARKETPLACE_ORDER" },

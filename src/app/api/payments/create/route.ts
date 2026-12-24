@@ -2,6 +2,7 @@ import { auth } from "../../../../auth";
 import { db } from "../../../../lib/db";
 import { createPaymentAttempt } from "../../../../lib/payments/payment-lifecycle";
 import { checkoutProvider, createHostedCheckout } from "../../../../lib/payments/gateways";
+import { orderCheckoutSummary } from "../../../../lib/payments/checkout-summary";
 import { consumeRateLimit } from "../../../../lib/rate-limit";
 import { CartNotPayableError, CheckoutAttemptMismatchError, DeliveryTierUnavailableError, PriceChangedError, describePaymentError } from "../../../../lib/payments/payment-errors";
 import { isSchemaBehindCode, schemaBehindCodeResponse } from "../../../../lib/db-errors";
@@ -89,13 +90,14 @@ export async function POST(request: Request) {
     const baseUrl = new URL(appUrl);
     if (baseUrl.protocol !== "https:" && process.env.NODE_ENV === "production") throw new Error("APP_URL must use HTTPS in production.");
     const reference = attempt.transactionReference!;
-    const snapshot = stored?.checkoutSnapshot as { items?: { productName: string; quantity: number }[] } | null;
-    const description = snapshot?.items?.map((item) => `${item.productName} × ${item.quantity}`).join(", ") || "PackAM campus order";
+    // A short title and a few lines for the hub's checkout, not the whole item list.
+    const summary = orderCheckoutSummary(stored?.checkoutSnapshot as Parameters<typeof orderCheckoutSummary>[0]);
     const checkout = await createHostedCheckout(attempt.provider, {
       reference,
       amount: attempt.amount,
       productName: "PackAM campus order",
-      description,
+      description: summary.title,
+      details: summary.details,
       customer: { id: student.id, name: [student.firstName, student.lastName].filter(Boolean).join(" "), email: student.email, phone: student.phone ?? undefined },
       returnPath: "/checkout/payment-result",
       returnQuery: { reference },
